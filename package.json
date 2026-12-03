@@ -1,0 +1,30 @@
+{
+  "name": "agent-ready-blog-starter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler types && astro dev",
+    "build": "wrangler types && astro build",
+    "preview": "wrangler types && astro preview",
+    "typecheck": "wrangler types && astro check",
+    "test": "vitest run",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^14.4.10",
+    "astro": "^7.4.14",
+    "marked": "^18.4.0",
+    "sanitize-html": "^2.18.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@types/sanitize-html": "^2.16.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.170.0"
+  }
+}

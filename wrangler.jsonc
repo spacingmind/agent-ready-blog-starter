@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "agent-ready-blog",
+  "main": "@astrojs/cloudflare/entrypoints/server",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "vars": {
+    "SITE_NAME": "My Agent-Ready Blog",
+    "SITE_URL": "https://example.com",
+    "LOCALES": "en,vi",
+    "DEFAULT_LOCALE": "en"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "agent-ready-blog-db",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "agent-ready-blog-media"
+    }
+  ]
+}
