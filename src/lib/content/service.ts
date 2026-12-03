@@ -1,4 +1,4 @@
-import type { Article, Translation } from "./types";
+import type { Article, SlugResolution, Translation } from "./types";
 
 /**
  * The content service. Every read and (from Content API v1 on) every write goes through
@@ -16,6 +16,12 @@ interface ArticleRow {
   description: string;
   body_markdown: string;
   cover_media_id: string | null;
+  author: string | null;
+  seo_title: string | null;
+  seo_description: string | null;
+  focus_keyword: string | null;
+  og_image_media_id: string | null;
+  noindex: number;
   status: "draft" | "published";
   published_at: string | null;
   version: number;
@@ -37,6 +43,12 @@ function toArticle(row: ArticleRow, tags: string[]): Article {
     description: row.description,
     bodyMarkdown: row.body_markdown,
     coverMediaId: row.cover_media_id,
+    author: row.author,
+    seoTitle: row.seo_title,
+    seoDescription: row.seo_description,
+    focusKeyword: row.focus_keyword,
+    ogImageMediaId: row.og_image_media_id,
+    noindex: row.noindex === 1,
     status: row.status,
     publishedAt: row.published_at,
     version: row.version,
@@ -144,4 +156,67 @@ export async function listPublicTags(
     .bind(now.toISOString(), locale)
     .all<{ tag: string; count: number }>();
   return results;
+}
+
+/**
+ * Resolves a public slug: the live article, a 301 to its current slug (old slug from
+ * slug_history), 410 (hard-deleted), or missing (404). Soft-deleted, draft and scheduled
+ * articles are "missing" on public URLs.
+ */
+export async function resolveSlug(
+  db: D1Database,
+  locale: string,
+  slug: string,
+  now: Date = new Date(),
+): Promise<SlugResolution> {
+  const article = await getPublishedBySlug(db, locale, slug, now);
+  if (article) return { kind: "article", article };
+  const hist = await db
+    .prepare("SELECT article_id FROM slug_history WHERE locale = ?1 AND slug = ?2")
+    .bind(locale, slug)
+    .first<{ article_id: string | null }>();
+  if (!hist) return { kind: "missing" };
+  if (hist.article_id === null) return { kind: "gone" };
+  const current = await db
+    .prepare(`SELECT a.slug FROM articles a WHERE a.id = ?2 AND a.locale = ?3 AND ${PUBLIC_FILTER}`)
+    .bind(now.toISOString(), hist.article_id, locale)
+    .first<{ slug: string }>();
+  return current ? { kind: "redirect", slug: current.slug } : { kind: "missing" };
+}
+
+/** Related posts: same locale, most shared tags first, then newest. Excludes the article itself. */
+export async function listRelated(db: D1Database, article: Article, limit = 3, now: Date = new Date()): Promise<Article[]> {
+  if (article.tags.length === 0) return [];
+  const tagPlaceholders = article.tags.map(() => "?").join(",");
+  const { results } = await db
+    .prepare(
+      `SELECT a.*, COUNT(t.tag) AS shared FROM articles a JOIN article_tags t ON t.article_id = a.id
+       WHERE a.locale = ? AND a.id != ? AND a.status = 'published' AND a.published_at <= ? AND a.deleted_at IS NULL
+         AND t.tag IN (${tagPlaceholders})
+       GROUP BY a.id ORDER BY shared DESC, a.published_at DESC LIMIT ${Math.min(Math.max(limit, 1), 20)}`,
+    )
+    .bind(article.locale, article.id, now.toISOString(), ...article.tags)
+    .all<ArticleRow>();
+  return hydrate(db, results);
+}
+
+/** Previous (older) and next (newer) public article in the same locale. */
+export async function getAdjacent(
+  db: D1Database,
+  article: Article,
+  now: Date = new Date(),
+): Promise<{ previous: Article | null; next: Article | null }> {
+  const at = article.publishedAt ?? "";
+  const iso = now.toISOString();
+  const base = `SELECT a.* FROM articles a WHERE a.locale = ?1 AND a.id != ?2 AND a.status = 'published' AND a.published_at <= ?3 AND a.deleted_at IS NULL`;
+  const prev = await db
+    .prepare(`${base} AND (a.published_at < ?4 OR (a.published_at = ?4 AND a.id < ?2)) ORDER BY a.published_at DESC, a.id DESC LIMIT 1`)
+    .bind(article.locale, article.id, iso, at)
+    .first<ArticleRow>();
+  const next = await db
+    .prepare(`${base} AND (a.published_at > ?4 OR (a.published_at = ?4 AND a.id > ?2)) ORDER BY a.published_at ASC, a.id ASC LIMIT 1`)
+    .bind(article.locale, article.id, iso, at)
+    .first<ArticleRow>();
+  const [p, n] = await Promise.all([prev ? hydrate(db, [prev]) : [], next ? hydrate(db, [next]) : []]);
+  return { previous: p[0] ?? null, next: n[0] ?? null };
 }

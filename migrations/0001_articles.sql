@@ -9,6 +9,12 @@ CREATE TABLE articles (
   description      TEXT NOT NULL DEFAULT '',
   body_markdown    TEXT NOT NULL,
   cover_media_id   TEXT,
+  author           TEXT,            -- byline; falls back to the AUTHOR_NAME / SITE_NAME var
+  seo_title        TEXT,            -- falls back to title; rendered <title> <= 60 chars
+  seo_description  TEXT,            -- falls back to the excerpt; 120-160 chars
+  focus_keyword    TEXT,
+  og_image_media_id TEXT,           -- falls back to the cover, then a generated OG image
+  noindex          INTEGER NOT NULL DEFAULT 0 CHECK (noindex IN (0, 1)),
   status           TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
   published_at     TEXT,            -- ISO 8601 UTC; a future value means scheduled
   version          INTEGER NOT NULL DEFAULT 1,
@@ -31,3 +37,16 @@ CREATE TABLE article_tags (
   PRIMARY KEY (article_id, tag)
 );
 CREATE INDEX article_tags_tag ON article_tags (tag);
+
+-- Former slugs. A request for an old slug answers 301 to the article's current slug.
+-- When an article is hard-deleted, article_id becomes NULL (ON DELETE SET NULL) and the
+-- row turns into a tombstone: the old URL answers 410 Gone. The content service must
+-- insert a row for the article's current slug before a hard delete (see service.ts).
+CREATE TABLE slug_history (
+  locale     TEXT NOT NULL,
+  slug       TEXT NOT NULL,
+  article_id TEXT REFERENCES articles (id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (locale, slug)
+);
+CREATE INDEX slug_history_article ON slug_history (article_id);

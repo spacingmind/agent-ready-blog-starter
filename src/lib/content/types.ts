@@ -9,6 +9,12 @@ export interface Article {
   description: string;
   bodyMarkdown: string;
   coverMediaId: string | null;
+  author: string | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  focusKeyword: string | null;
+  ogImageMediaId: string | null;
+  noindex: boolean;
   status: ArticleStatus;
   /** ISO 8601 UTC. A future value on a published article means "scheduled". */
   publishedAt: string | null;
@@ -26,3 +32,10 @@ export interface Translation {
   slug: string;
   title: string;
 }
+
+/** Result of resolving a public URL slug. */
+export type SlugResolution =
+  | { kind: "article"; article: Article }
+  | { kind: "redirect"; slug: string } // 301 to the article's current slug
+  | { kind: "gone" } // 410: hard-deleted
+  | { kind: "missing" }; // 404
