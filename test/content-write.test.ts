@@ -1,6 +1,6 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createArticle, upsertArticle, patchArticle, publishArticle, unpublishArticle, deleteArticle, listArticles, getArticleById, normalizeTags, resolveSlug } from "../src/lib/content/service";
 import { ApiError } from "../src/lib/api/errors";
 
@@ -81,5 +81,41 @@ describe("content write", () => {
     const byQ = await listArticles(env.DB, { includeDrafts: true, locale: "en", q: "T1" });
     // title contains T1? titles T0..T4; "T1" matches T1 only (and T10 none)
     expect(byQ.items.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("submits all write statements for each logical write in one db.batch()", async () => {
+    const batchSpy = vi.spyOn(env.DB, "batch");
+    try {
+      const created = await createArticle(env.DB, { locale: "en", title: "Batch Test", bodyMarkdown: "x ".repeat(120), tags: ["alpha", "beta"] }, opts);
+      expect(batchSpy).toHaveBeenCalledTimes(1);
+      expect(batchSpy.mock.calls[0]?.[0].length).toBeGreaterThanOrEqual(4); // article + 2 tags + article_media delete
+
+      batchSpy.mockClear();
+      const patched = await patchArticle(env.DB, created.article.id, { slug: "batch-test-v2", tags: ["gamma"] }, { locales: ["en", "vi"], expectedVersion: created.article.version, now: opts.now });
+      expect(batchSpy).toHaveBeenCalledTimes(1);
+      expect(batchSpy.mock.calls[0]?.[0].length).toBeGreaterThanOrEqual(5); // slug_history + article + delete tags + insert tag + article_media
+
+      batchSpy.mockClear();
+      const pub = await publishArticle(env.DB, created.article.id, { expectedVersion: patched.article.version, now: opts.now });
+      expect(batchSpy).toHaveBeenCalledTimes(1);
+
+      batchSpy.mockClear();
+      const unpub = await unpublishArticle(env.DB, created.article.id, { expectedVersion: pub.article.version, now: opts.now });
+      expect(batchSpy).toHaveBeenCalledTimes(1);
+
+      batchSpy.mockClear();
+      await deleteArticle(env.DB, created.article.id, { hard: false, expectedVersion: unpub.version, now: opts.now });
+      expect(batchSpy).toHaveBeenCalledTimes(1);
+
+      batchSpy.mockClear();
+      const deletedRow = await getArticleById(env.DB, created.article.id, { includeDeleted: true });
+      await deleteArticle(env.DB, created.article.id, { hard: true, expectedVersion: deletedRow!.version, now: opts.now });
+      expect(batchSpy).toHaveBeenCalledTimes(1);
+      expect(batchSpy.mock.calls[0]?.[0].length).toBeGreaterThanOrEqual(4); // tombstone current + tombstone former + article_media + delete article
+      expect((await resolveSlug(env.DB, "en", "batch-test")).kind).toBe("gone");
+      expect((await resolveSlug(env.DB, "en", "batch-test-v2")).kind).toBe("gone");
+    } finally {
+      batchSpy.mockRestore();
+    }
   });
 });

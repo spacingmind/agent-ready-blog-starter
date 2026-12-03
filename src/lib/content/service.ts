@@ -257,39 +257,55 @@ async function hydrateOne(db: D1Database, row: ArticleRow): Promise<Article> {
 
 function utf8ByteLength(s: string): number { return new TextEncoder().encode(s).length; }
 
-export async function syncArticleMediaReferences(db: D1Database, articleId: string, opts: { coverMediaId: string | null; ogImageMediaId: string | null; bodyMarkdown: string; now: string }): Promise<void> {
+async function buildSyncMediaStatements(
+  db: D1Database,
+  articleId: string,
+  opts: { coverMediaId: string | null; ogImageMediaId: string | null; bodyMarkdown: string; now: string },
+): Promise<D1PreparedStatement[]> {
   const refs = new Set<string>();
   for (const explicitId of [opts.coverMediaId, opts.ogImageMediaId]) {
     if (!explicitId) continue;
     const row = await db.prepare("SELECT id FROM media WHERE id = ?1").bind(explicitId).first<{ id: string }>();
     if (row) refs.add(row.id);
   }
-  // resolve sha256 -> media id
   const hashes = extractMediaSha256Refs(opts.bodyMarkdown);
   for (const h of hashes) {
     const row = await db.prepare("SELECT id FROM media WHERE sha256 = ?1").bind(h).first<{ id: string }>();
     if (row) refs.add(row.id);
   }
-  // previous refs
-  const { results: prev } = await db.prepare("SELECT media_id FROM article_media WHERE article_id = ?1").bind(articleId).all<{ media_id: string }>();
+  const { results: prev } = await db
+    .prepare("SELECT media_id FROM article_media WHERE article_id = ?1")
+    .bind(articleId)
+    .all<{ media_id: string }>();
   const prevSet = new Set(prev.map((r) => r.media_id));
-  // replace
-  await db.prepare("DELETE FROM article_media WHERE article_id = ?1").bind(articleId).run();
+
+  const stmts: D1PreparedStatement[] = [
+    db.prepare("DELETE FROM article_media WHERE article_id = ?1").bind(articleId),
+  ];
   for (const mid of refs) {
-    await db.prepare("INSERT OR IGNORE INTO article_media (article_id, media_id) VALUES (?1, ?2)").bind(articleId, mid).run();
+    stmts.push(db.prepare("INSERT OR IGNORE INTO article_media (article_id, media_id) VALUES (?1, ?2)").bind(articleId, mid));
+    stmts.push(db.prepare("UPDATE media SET unreferenced_since = NULL WHERE id = ?1").bind(mid));
   }
-  // clear unreferenced_since on newly referenced
-  for (const mid of refs) {
-    await db.prepare("UPDATE media SET unreferenced_since = NULL WHERE id = ?1").bind(mid).run();
-  }
-  // newly unreferenced
   for (const mid of prevSet) {
     if (refs.has(mid)) continue;
-    const { results } = await db.prepare("SELECT 1 FROM article_media WHERE media_id = ?1").bind(mid).all();
-    if (results.length === 0) {
-      await db.prepare("UPDATE media SET unreferenced_since = COALESCE(unreferenced_since, ?1) WHERE id = ?2").bind(opts.now, mid).run();
-    }
+    stmts.push(
+      db
+        .prepare(
+          "UPDATE media SET unreferenced_since = COALESCE(unreferenced_since, ?1) WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM article_media WHERE media_id = ?2)",
+        )
+        .bind(opts.now, mid),
+    );
   }
+  return stmts;
+}
+
+export async function syncArticleMediaReferences(
+  db: D1Database,
+  articleId: string,
+  opts: { coverMediaId: string | null; ogImageMediaId: string | null; bodyMarkdown: string; now: string },
+): Promise<void> {
+  const stmts = await buildSyncMediaStatements(db, articleId, opts);
+  if (stmts.length > 0) await db.batch(stmts);
 }
 
 export async function listArticles(db: D1Database, opts: ListArticlesOptions): Promise<ListArticlesResult> {
@@ -357,17 +373,24 @@ export async function createArticle(db: D1Database, input: CreateArticleInput, o
   const previewToken = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const now = nowIso(opts.now);
   const tags = normalizeTags(input.tags);
-  await db.prepare(`INSERT INTO articles (id, translation_key, locale, slug, title, description, body_markdown, cover_media_id, author, seo_title, seo_description, focus_keyword, og_image_media_id, noindex, status, published_at, version, preview_token, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .bind(
-      id, tk, input.locale, slug, input.title, input.description ?? "", input.bodyMarkdown,
-      input.coverMediaId ?? null, input.author ?? null, input.seoTitle ?? null, input.seoDescription ?? null,
-      input.focusKeyword ?? null, input.ogImageMediaId ?? null, input.noindex ? 1 : 0,
-      input.status ?? "draft", input.publishedAt ?? null, 1, previewToken, now, now,
-    ).run();
-  for (const t of tags) {
-    await db.prepare("INSERT OR IGNORE INTO article_tags (article_id, tag) VALUES (?,?)").bind(id, t).run();
-  }
-  await syncArticleMediaReferences(db, id, { coverMediaId: input.coverMediaId ?? null, ogImageMediaId: input.ogImageMediaId ?? null, bodyMarkdown: input.bodyMarkdown, now });
+  const mediaStmts = await buildSyncMediaStatements(db, id, {
+    coverMediaId: input.coverMediaId ?? null,
+    ogImageMediaId: input.ogImageMediaId ?? null,
+    bodyMarkdown: input.bodyMarkdown,
+    now,
+  });
+  const stmts: D1PreparedStatement[] = [
+    db.prepare(`INSERT INTO articles (id, translation_key, locale, slug, title, description, body_markdown, cover_media_id, author, seo_title, seo_description, focus_keyword, og_image_media_id, noindex, status, published_at, version, preview_token, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(
+        id, tk, input.locale, slug, input.title, input.description ?? "", input.bodyMarkdown,
+        input.coverMediaId ?? null, input.author ?? null, input.seoTitle ?? null, input.seoDescription ?? null,
+        input.focusKeyword ?? null, input.ogImageMediaId ?? null, input.noindex ? 1 : 0,
+        input.status ?? "draft", input.publishedAt ?? null, 1, previewToken, now, now,
+      ),
+    ...tags.map((t) => db.prepare("INSERT OR IGNORE INTO article_tags (article_id, tag) VALUES (?,?)").bind(id, t)),
+    ...mediaStmts,
+  ];
+  await db.batch(stmts);
   const article = await getArticleById(db, id);
   const seoWarnings = lintArticleSeo(article!, opts.siteUrl);
   return { article: article!, seoWarnings };
@@ -403,36 +426,46 @@ export async function upsertArticle(db: D1Database, id: string, input: Omit<Crea
     const dupTk = await db.prepare("SELECT id FROM articles WHERE translation_key = ?1 AND locale = ?2 AND deleted_at IS NULL AND id != ?3").bind(tk, locale, id).first();
     if (dupTk) throw new ApiError(409, "translation_conflict", "translation conflict");
   }
-  if (slug !== existing.slug) {
-    await db.prepare("INSERT OR REPLACE INTO slug_history (locale, slug, article_id, created_at) VALUES (?,?,?,?)").bind(existing.locale, existing.slug, existing.id, now).run();
-  }
-
-  await db.prepare(`UPDATE articles SET translation_key=?, locale=?, slug=?, title=?, description=?, body_markdown=?, cover_media_id=?, author=?, seo_title=?, seo_description=?, focus_keyword=?, og_image_media_id=?, noindex=?, status=?, published_at=?, version=?, updated_at=? WHERE id=?`)
-    .bind(
-      tk, locale, slug, title, input.description ?? existing.description, bodyMarkdown,
-      input.coverMediaId !== undefined ? input.coverMediaId : existing.cover_media_id,
-      input.author !== undefined ? input.author : existing.author,
-      input.seoTitle !== undefined ? input.seoTitle : existing.seo_title,
-      input.seoDescription !== undefined ? input.seoDescription : existing.seo_description,
-      input.focusKeyword !== undefined ? input.focusKeyword : existing.focus_keyword,
-      input.ogImageMediaId !== undefined ? input.ogImageMediaId : existing.og_image_media_id,
-      input.noindex !== undefined ? (input.noindex ? 1 : 0) : existing.noindex,
-      input.status ?? existing.status,
-      input.publishedAt !== undefined ? input.publishedAt : existing.published_at,
-      existing.version + 1, now, id,
-    ).run();
-
-  const tags = input.tags !== undefined ? normalizeTags(input.tags) : null;
-  if (tags) {
-    await db.prepare("DELETE FROM article_tags WHERE article_id = ?1").bind(id).run();
-    for (const t of tags) await db.prepare("INSERT OR IGNORE INTO article_tags (article_id, tag) VALUES (?,?)").bind(id, t).run();
-  }
-  await syncArticleMediaReferences(db, id, {
-    coverMediaId: input.coverMediaId !== undefined ? input.coverMediaId : existing.cover_media_id,
-    ogImageMediaId: input.ogImageMediaId !== undefined ? input.ogImageMediaId : existing.og_image_media_id,
+  const nextCover = input.coverMediaId !== undefined ? input.coverMediaId : existing.cover_media_id;
+  const nextOg = input.ogImageMediaId !== undefined ? input.ogImageMediaId : existing.og_image_media_id;
+  const mediaStmts = await buildSyncMediaStatements(db, id, {
+    coverMediaId: nextCover,
+    ogImageMediaId: nextOg,
     bodyMarkdown,
     now,
   });
+  const stmts: D1PreparedStatement[] = [];
+  if (slug !== existing.slug) {
+    stmts.push(
+      db.prepare("INSERT OR REPLACE INTO slug_history (locale, slug, article_id, created_at) VALUES (?,?,?,?)")
+        .bind(existing.locale, existing.slug, existing.id, now),
+    );
+  }
+  stmts.push(
+    db.prepare(`UPDATE articles SET translation_key=?, locale=?, slug=?, title=?, description=?, body_markdown=?, cover_media_id=?, author=?, seo_title=?, seo_description=?, focus_keyword=?, og_image_media_id=?, noindex=?, status=?, published_at=?, version=?, updated_at=? WHERE id=?`)
+      .bind(
+        tk, locale, slug, title, input.description ?? existing.description, bodyMarkdown,
+        nextCover,
+        input.author !== undefined ? input.author : existing.author,
+        input.seoTitle !== undefined ? input.seoTitle : existing.seo_title,
+        input.seoDescription !== undefined ? input.seoDescription : existing.seo_description,
+        input.focusKeyword !== undefined ? input.focusKeyword : existing.focus_keyword,
+        nextOg,
+        input.noindex !== undefined ? (input.noindex ? 1 : 0) : existing.noindex,
+        input.status ?? existing.status,
+        input.publishedAt !== undefined ? input.publishedAt : existing.published_at,
+        existing.version + 1, now, id,
+      ),
+  );
+  const tags = input.tags !== undefined ? normalizeTags(input.tags) : null;
+  if (tags) {
+    stmts.push(db.prepare("DELETE FROM article_tags WHERE article_id = ?1").bind(id));
+    for (const t of tags) {
+      stmts.push(db.prepare("INSERT OR IGNORE INTO article_tags (article_id, tag) VALUES (?,?)").bind(id, t));
+    }
+  }
+  stmts.push(...mediaStmts);
+  await db.batch(stmts);
   const article = await getArticleById(db, id);
   const seoWarnings = lintArticleSeo(article!, opts.siteUrl);
   return { article: article!, created: false, seoWarnings };
@@ -468,33 +501,45 @@ export async function patchArticle(db: D1Database, id: string, patch: PatchArtic
     const dup = await db.prepare("SELECT id FROM articles WHERE locale = ?1 AND slug = ?2 AND deleted_at IS NULL AND id != ?3").bind(locale, slug, id).first();
     if (dup) throw new ApiError(409, "slug_taken", "slug taken");
   }
-  if (slug !== existing.slug) {
-    await db.prepare("INSERT OR REPLACE INTO slug_history (locale, slug, article_id, created_at) VALUES (?,?,?,?)").bind(existing.locale, existing.slug, existing.id, now).run();
-  }
-  await db.prepare(`UPDATE articles SET translation_key=?, locale=?, slug=?, title=?, description=?, body_markdown=?, cover_media_id=?, author=?, seo_title=?, seo_description=?, focus_keyword=?, og_image_media_id=?, noindex=?, version=?, updated_at=? WHERE id=?`)
-    .bind(
-      tk, locale, slug, title,
-      patch.description !== undefined ? patch.description : existing.description,
-      bodyMarkdown,
-      patch.coverMediaId !== undefined ? patch.coverMediaId : existing.cover_media_id,
-      patch.author !== undefined ? patch.author : existing.author,
-      patch.seoTitle !== undefined ? patch.seoTitle : existing.seo_title,
-      patch.seoDescription !== undefined ? patch.seoDescription : existing.seo_description,
-      patch.focusKeyword !== undefined ? patch.focusKeyword : existing.focus_keyword,
-      patch.ogImageMediaId !== undefined ? patch.ogImageMediaId : existing.og_image_media_id,
-      patch.noindex !== undefined ? (patch.noindex ? 1 : 0) : existing.noindex,
-      existing.version + 1, now, id,
-    ).run();
-  if (patch.tags !== undefined) {
-    await db.prepare("DELETE FROM article_tags WHERE article_id = ?1").bind(id).run();
-    for (const t of normalizeTags(patch.tags)) await db.prepare("INSERT OR IGNORE INTO article_tags (article_id, tag) VALUES (?,?)").bind(id, t).run();
-  }
-  await syncArticleMediaReferences(db, id, {
-    coverMediaId: patch.coverMediaId !== undefined ? patch.coverMediaId : existing.cover_media_id,
-    ogImageMediaId: patch.ogImageMediaId !== undefined ? patch.ogImageMediaId : existing.og_image_media_id,
+  const nextCover = patch.coverMediaId !== undefined ? patch.coverMediaId : existing.cover_media_id;
+  const nextOg = patch.ogImageMediaId !== undefined ? patch.ogImageMediaId : existing.og_image_media_id;
+  const mediaStmts = await buildSyncMediaStatements(db, id, {
+    coverMediaId: nextCover,
+    ogImageMediaId: nextOg,
     bodyMarkdown,
     now,
   });
+  const stmts: D1PreparedStatement[] = [];
+  if (slug !== existing.slug) {
+    stmts.push(
+      db.prepare("INSERT OR REPLACE INTO slug_history (locale, slug, article_id, created_at) VALUES (?,?,?,?)")
+        .bind(existing.locale, existing.slug, existing.id, now),
+    );
+  }
+  stmts.push(
+    db.prepare(`UPDATE articles SET translation_key=?, locale=?, slug=?, title=?, description=?, body_markdown=?, cover_media_id=?, author=?, seo_title=?, seo_description=?, focus_keyword=?, og_image_media_id=?, noindex=?, version=?, updated_at=? WHERE id=?`)
+      .bind(
+        tk, locale, slug, title,
+        patch.description !== undefined ? patch.description : existing.description,
+        bodyMarkdown,
+        nextCover,
+        patch.author !== undefined ? patch.author : existing.author,
+        patch.seoTitle !== undefined ? patch.seoTitle : existing.seo_title,
+        patch.seoDescription !== undefined ? patch.seoDescription : existing.seo_description,
+        patch.focusKeyword !== undefined ? patch.focusKeyword : existing.focus_keyword,
+        nextOg,
+        patch.noindex !== undefined ? (patch.noindex ? 1 : 0) : existing.noindex,
+        existing.version + 1, now, id,
+      ),
+  );
+  if (patch.tags !== undefined) {
+    stmts.push(db.prepare("DELETE FROM article_tags WHERE article_id = ?1").bind(id));
+    for (const t of normalizeTags(patch.tags)) {
+      stmts.push(db.prepare("INSERT OR IGNORE INTO article_tags (article_id, tag) VALUES (?,?)").bind(id, t));
+    }
+  }
+  stmts.push(...mediaStmts);
+  await db.batch(stmts);
   const article = await getArticleById(db, id);
   const seoWarnings = lintArticleSeo(article!, opts.siteUrl);
   return { article: article!, seoWarnings };
@@ -515,7 +560,9 @@ export async function publishArticle(db: D1Database, id: string, opts?: { publis
     publishedAt = new Date(parsed).toISOString();
   }
   const now = nowIso(opts?.now);
-  await db.prepare("UPDATE articles SET status='published', published_at=?, version=version+1, updated_at=? WHERE id=?").bind(publishedAt, now, id).run();
+  await db.batch([
+    db.prepare("UPDATE articles SET status='published', published_at=?, version=version+1, updated_at=? WHERE id=?").bind(publishedAt, now, id),
+  ]);
   const article = await getArticleById(db, id);
   const seoWarnings = lintArticleSeo(article!, opts?.siteUrl);
   return { article: article!, seoWarnings };
@@ -528,7 +575,9 @@ export async function unpublishArticle(db: D1Database, id: string, opts?: { expe
     throw new ApiError(409, "version_conflict", "version conflict", { current_version: existing.version });
   }
   const now = nowIso(opts?.now);
-  await db.prepare("UPDATE articles SET status='draft', version=version+1, updated_at=? WHERE id=?").bind(now, id).run();
+  await db.batch([
+    db.prepare("UPDATE articles SET status='draft', version=version+1, updated_at=? WHERE id=?").bind(now, id),
+  ]);
   return (await getArticleById(db, id))!;
 }
 
@@ -540,16 +589,17 @@ export async function deleteArticle(db: D1Database, id: string, opts: { hard: bo
     if (opts.expectedVersion !== undefined && existing.version !== opts.expectedVersion) {
       throw new ApiError(409, "version_conflict", "version conflict", { current_version: existing.version });
     }
-    await db.prepare("UPDATE articles SET deleted_at=?, version=version+1, updated_at=? WHERE id=?").bind(now, now, id).run();
-    // clear article_media refs and mark unreferenced
     const { results } = await db.prepare("SELECT media_id FROM article_media WHERE article_id = ?1").bind(id).all<{ media_id: string }>();
-    await db.prepare("DELETE FROM article_media WHERE article_id = ?1").bind(id).run();
-    for (const r of results) {
-      const { results: r2 } = await db.prepare("SELECT 1 FROM article_media WHERE media_id = ?1").bind(r.media_id).all();
-      if (r2.length === 0) {
-        await db.prepare("UPDATE media SET unreferenced_since = COALESCE(unreferenced_since, ?1) WHERE id = ?2").bind(now, r.media_id).run();
-      }
-    }
+    const stmts: D1PreparedStatement[] = [
+      db.prepare("UPDATE articles SET deleted_at=?, version=version+1, updated_at=? WHERE id=?").bind(now, now, id),
+      db.prepare("DELETE FROM article_media WHERE article_id = ?1").bind(id),
+      ...results.map((r) =>
+        db.prepare(
+          "UPDATE media SET unreferenced_since = COALESCE(unreferenced_since, ?1) WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM article_media WHERE media_id = ?2)",
+        ).bind(now, r.media_id),
+      ),
+    ];
+    await db.batch(stmts);
     return { deleted: true, hard: false };
   }
   // hard delete
@@ -558,18 +608,19 @@ export async function deleteArticle(db: D1Database, id: string, opts: { hard: bo
   if (opts.expectedVersion !== undefined && existing.version !== opts.expectedVersion) {
     throw new ApiError(409, "version_conflict", "version conflict", { current_version: existing.version });
   }
-  // record referenced media
   const { results: mediaRows } = await db.prepare("SELECT media_id FROM article_media WHERE article_id = ?1").bind(id).all<{ media_id: string }>();
-  // Tombstone current slug and any former slugs explicitly (410 Gone) before deleting the article row.
-  await db.prepare("INSERT OR REPLACE INTO slug_history (locale, slug, article_id, created_at) VALUES (?1, ?2, NULL, ?3)").bind(existing.locale, existing.slug, now).run();
-  await db.prepare("UPDATE slug_history SET article_id = NULL WHERE article_id = ?1").bind(id).run();
-  await db.prepare("DELETE FROM articles WHERE id = ?1").bind(id).run();
-  for (const r of mediaRows) {
-    const { results: r2 } = await db.prepare("SELECT 1 FROM article_media WHERE media_id = ?1").bind(r.media_id).all();
-    if (r2.length === 0) {
-      await db.prepare("UPDATE media SET unreferenced_since = COALESCE(unreferenced_since, ?1) WHERE id = ?2").bind(now, r.media_id).run();
-    }
-  }
+  const stmts: D1PreparedStatement[] = [
+    db.prepare("INSERT OR REPLACE INTO slug_history (locale, slug, article_id, created_at) VALUES (?1, ?2, NULL, ?3)").bind(existing.locale, existing.slug, now),
+    db.prepare("UPDATE slug_history SET article_id = NULL WHERE article_id = ?1").bind(id),
+    db.prepare("DELETE FROM article_media WHERE article_id = ?1").bind(id),
+    db.prepare("DELETE FROM articles WHERE id = ?1").bind(id),
+    ...mediaRows.map((r) =>
+      db.prepare(
+        "UPDATE media SET unreferenced_since = COALESCE(unreferenced_since, ?1) WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM article_media WHERE media_id = ?2)",
+      ).bind(now, r.media_id),
+    ),
+  ];
+  await db.batch(stmts);
   return { deleted: true, hard: true };
 }
 

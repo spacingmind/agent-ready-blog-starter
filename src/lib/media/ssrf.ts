@@ -191,7 +191,18 @@ function isBlockedIPv6(words: Uint16Array): boolean {
   if (isMapped) {
     const addr = ((words[6]! << 16) | words[7]!) >>> 0;
     if (isBlockedIPv4(addr)) return true;
-    // also block any 0.0.0.0/8 mapped? isBlockedIPv4 covers it
+  }
+  // NAT64 well-known prefix 64:ff9b::/96 -> embedded IPv4 in last 32 bits
+  const isNat64 =
+    words[0] === 0x0064 &&
+    words[1] === 0xff9b &&
+    words[2] === 0 &&
+    words[3] === 0 &&
+    words[4] === 0 &&
+    words[5] === 0;
+  if (isNat64) {
+    const addr = ((words[6]! << 16) | words[7]!) >>> 0;
+    if (isBlockedIPv4(addr)) return true;
   }
   return false;
 }
