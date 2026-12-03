@@ -119,6 +119,25 @@ describe("Content API v1 E2E (built Worker)", () => {
     });
     expect(delRes.status).toBe(403);
 
+    // Publish with admin key, then verify writer-only key cannot unpublish via PUT { status: "draft" }
+    const adminPub = await apiFetch(`/api/v1/articles/${draft.id}/publish`, {
+      method: "POST",
+      headers: auth(),
+    });
+    expect(adminPub.status).toBe(200);
+    const putUnpub = await apiFetch(`/api/v1/articles/${draft.id}`, {
+      method: "PUT",
+      headers: { ...auth(created.key), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        locale: "en",
+        title: "Trying to unpublish",
+        body_markdown: "## Intro\n\nBody.",
+        status: "draft",
+      }),
+    });
+    expect(putUnpub.status).toBe(403);
+    expect((await putUnpub.json() as { error: { code: string } }).error.code).toBe("insufficient_scope");
+
     // Revoking key invalidates it immediately
     const revRes = await apiFetch(`/api/v1/keys/${created.id}`, { method: "DELETE", headers: auth() });
     expect(revRes.status).toBe(200);
@@ -270,10 +289,11 @@ describe("Content API v1 E2E (built Worker)", () => {
     expect(softDel.status).toBe(200);
     expect((await apiFetch("/en/blog/hello-bilingual-world-v2")).status).toBe(404);
 
-    // Hard delete turns it into 410 Gone
+    // Hard delete turns BOTH the current slug AND the previous slug into 410 Gone
     const hardDel = await apiFetch(`/api/v1/articles/${en.id}?hard=true`, { method: "DELETE", headers: auth() });
     expect(hardDel.status).toBe(200);
     expect((await apiFetch("/en/blog/hello-bilingual-world-v2")).status).toBe(410);
+    expect((await apiFetch(`/en/blog/${en.slug}`)).status).toBe(410);
   });
 
   it("media_upload_dedupe_same_sha, media_alt_required, media_source_url_ssrf_blocked, media_delete_referenced_409, and /media delivery", async () => {
