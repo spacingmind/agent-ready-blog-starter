@@ -24,7 +24,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["test/**/*.test.ts"],
-          exclude: ["test/pages*.test.ts", "test/api*.test.ts", "test/agent*.test.ts"],
+          exclude: ["test/pages*.test.ts", "test/api*.test.ts", "test/agent*.test.ts", "test/layout*.test.ts"],
         },
       }),
       defineProject({
@@ -46,7 +46,7 @@ export default defineConfig({
         ],
         test: {
           name: "pages",
-          include: ["test/pages*.test.ts", "test/api*.test.ts", "test/agent*.test.ts"],
+          include: ["test/pages*.test.ts", "test/api*.test.ts", "test/agent*.test.ts", "test/layout*.test.ts"],
           globalSetup: "./test/pages-global-setup.ts",
         },
       }),

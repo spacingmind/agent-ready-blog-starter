@@ -6,6 +6,8 @@ import { blogPath } from "../lib/http";
 import { getSiteConfig, localeLabel, t } from "../lib/i18n";
 import { serializeJsonLd } from "../lib/jsonld";
 import { buildSeo, type Alternate, type PageMetadata } from "../lib/seo";
+import { THEME_INIT_SCRIPT } from "../lib/theme-script";
+import { resolveSiteConfig } from "../site.config";
 import "../styles/global.css";
 
 interface Props {
@@ -17,6 +19,7 @@ interface Props {
 
 const { locale, metadata, jsonLd = [] } = Astro.props;
 const site = getSiteConfig(env, Astro.url.origin);
+const userConfig = resolveSiteConfig(env);
 const seo = buildSeo(site, locale, metadata);
 const switchTo = Astro.props.switchTo ?? site.locales.map((locale) => ({ locale, href: blogPath(locale) }));
 const alternates = switchTo.map(({ locale: language, href }) => ({
@@ -25,13 +28,23 @@ const alternates = switchTo.map(({ locale: language, href }) => ({
   href,
   current: language === locale,
 }));
+const accentStyle = userConfig.accentColor
+  ? `--accent:${userConfig.accentColor};--accent-hi:${userConfig.accentColor}`
+  : undefined;
+const footerLinks = [
+  { label: "RSS", href: `/${locale}/rss.xml` },
+  { label: "Atom", href: `/${locale}/atom.xml` },
+  { label: "llms.txt", href: "/llms.txt" },
+  ...userConfig.social,
+];
 if (seo.robots) Astro.response.headers.set("X-Robots-Tag", seo.robots);
 ---
 <!doctype html>
-<html lang={locale}>
+<html lang={locale} data-theme={userConfig.theme} style={accentStyle}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline set:html={THEME_INIT_SCRIPT} />
     <title>{seo.title}</title>
     {seo.description !== undefined && <meta name="description" content={seo.description} />}
     {seo.canonical && <link rel="canonical" href={seo.canonical} />}
@@ -49,14 +62,24 @@ if (seo.robots) Astro.response.headers.set("X-Robots-Tag", seo.robots);
     {env.GOOGLE_SITE_VERIFICATION && <meta name="google-site-verification" content={env.GOOGLE_SITE_VERIFICATION} />}
     {env.BING_SITE_VERIFICATION && <meta name="msvalidate.01" content={env.BING_SITE_VERIFICATION} />}
     {jsonLd.map((doc) => <script type="application/ld+json" set:html={serializeJsonLd(doc)} />)}
+    <script src="/ui.js" defer></script>
     <script src="/webmcp.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">{t(locale, "skipToContent")}</a>
-    <Header siteName={site.name} locale={locale} homeHref={blogPath(locale)} blogLabel={t(locale, "blog")} languageLabel={t(locale, "language")} alternates={alternates} />
+    <Header
+      siteName={userConfig.name}
+      locale={locale}
+      homeHref={blogPath(locale)}
+      blogLabel={t(locale, "blog")}
+      languageLabel={t(locale, "language")}
+      alternates={alternates}
+      nav={userConfig.nav}
+      toggleThemeLabel={t(locale, "toggleTheme")}
+    />
     <main id="main">
       <slot />
     </main>
-    <Footer siteName={site.name} links={[]} />
+    <Footer siteName={userConfig.name} links={footerLinks} />
   </body>
 </html>
