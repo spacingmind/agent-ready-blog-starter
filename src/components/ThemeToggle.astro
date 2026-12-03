@@ -1,0 +1,10 @@
+---
+export interface Props {
+  label: string;
+}
+const { label } = Astro.props;
+---
+<button type="button" class="theme-toggle" data-theme-toggle aria-label={label} aria-pressed="false">
+  <span aria-hidden="true" data-theme-icon>◐</span>
+  <span class="sr-only">{label}</span>
+</button>
