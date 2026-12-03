@@ -35,7 +35,8 @@ describe("Layout & Customization E2E (built Worker)", () => {
     const res = await req("/en/blog/welcome-to-your-agent-ready-blog");
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('<nav class="toc"');
+    expect(html).toContain('class="post-shell post-shell--with-toc"');
+    expect(html).toContain('<aside class="post-toc"><nav class="toc"');
     expect(html).toContain('href="#what-makes-a-blog-agent-ready"');
     expect(html).toContain('<h2 id="what-makes-a-blog-agent-ready">');
     expect(html).toContain("min read");
