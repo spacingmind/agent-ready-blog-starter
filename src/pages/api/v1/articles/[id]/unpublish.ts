@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
+import { onArticleMutated } from "../../../../../lib/agent/hooks";
 import { parseOptionalJsonBody, rateLimitFromEnv } from "../../../../../lib/api/article-input";
 import { ApiError, apiErrorResponse } from "../../../../../lib/api/errors";
 import {
@@ -26,6 +27,7 @@ export const POST: APIRoute = async ({ request, params }) => {
     const article = await unpublishArticle(env.DB, id, {
       ...(expectedVersion !== undefined ? { expectedVersion } : {}),
     });
+    await onArticleMutated(env, site, { locale: article.locale, slug: article.slug, pingSearchEngines: false });
     return jsonResponse(serializeArticle(article, site.url), {
       status: 200,
       headers: { ETag: articleEtag(article.version) },

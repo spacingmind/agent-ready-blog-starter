@@ -24,7 +24,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["test/**/*.test.ts"],
-          exclude: ["test/pages*.test.ts", "test/api*.test.ts"],
+          exclude: ["test/pages*.test.ts", "test/api*.test.ts", "test/agent*.test.ts"],
         },
       }),
       defineProject({
@@ -39,13 +39,14 @@ export default defineConfig({
                 PUBLISH_API_KEY: "test-bootstrap-key",
                 GOOGLE_SITE_VERIFICATION: "google-test",
                 BING_SITE_VERIFICATION: "bing-test",
+                INDEXNOW_KEY: "test-indexnow-key",
               },
             },
           })),
         ],
         test: {
           name: "pages",
-          include: ["test/pages*.test.ts", "test/api*.test.ts"],
+          include: ["test/pages*.test.ts", "test/api*.test.ts", "test/agent*.test.ts"],
           globalSetup: "./test/pages-global-setup.ts",
         },
       }),

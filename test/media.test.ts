@@ -239,6 +239,8 @@ describe("SSRF protection", () => {
       "http://10.0.0.1/image.png",
       "http://[::1]/image.png",
       "http://[::ffff:127.0.0.1]/image.png",
+      "http://[64:ff9b::127.0.0.1]/",
+      "http://[64:ff9b::169.254.169.254]/latest/meta-data",
     ];
     for (const url of blocked) {
       expect(() => assertSafeSourceUrl(url)).toThrow(ApiError);
@@ -249,6 +251,10 @@ describe("SSRF protection", () => {
         expect((e as ApiError).code).toBe("validation_failed");
       }
     }
+  });
+
+  it("allows NAT64 with a public embedded IPv4 address", () => {
+    expect(assertSafeSourceUrl("https://[64:ff9b::8.8.8.8]/image.png").hostname).toBe("[64:ff9b::808:808]");
   });
 
   it("blocks file:///etc/passwd", () => {

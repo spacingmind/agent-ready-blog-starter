@@ -16,6 +16,7 @@ export interface PageMetadata {
   previous?: string | undefined;
   next?: string | undefined;
   article?: Article;
+  imageUrl?: string | undefined;
 }
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -57,6 +58,7 @@ export function buildSeo(site: SiteConfig, locale: string, page: PageMetadata) {
     { property: "og:url", content: canonical },
     { property: "og:site_name", content: site.name },
     { property: "og:locale", content: locale },
+    ...(page.imageUrl ? [{ property: "og:image", content: page.imageUrl }] : []),
     { property: "article:published_time", content: article.publishedAt },
     { property: "article:modified_time", content: article.updatedAt },
     ...article.tags.map((tag) => ({ property: "article:tag", content: tag })),
@@ -72,5 +74,8 @@ export function buildSeo(site: SiteConfig, locale: string, page: PageMetadata) {
     next: page.next ? absolute(page.next) : undefined,
     openGraph,
     twitterCard: article ? "summary_large_image" : undefined,
+    twitterTitle: article ? (article.seoTitle ?? article.title) : undefined,
+    twitterDescription: article ? description : undefined,
+    twitterImage: article ? page.imageUrl : undefined,
   };
 }

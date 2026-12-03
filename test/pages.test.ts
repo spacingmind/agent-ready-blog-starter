@@ -157,8 +157,11 @@ it("root_redirects_by_accept_language_and_cookie", async () => {
   await expectRedirect("/", 302, "/en/blog", { headers: { "Accept-Language": "vi", Cookie: "locale=en" } });
   await expectRedirect("/", 302, "/vi/blog", { headers: { "Accept-Language": "vi", Cookie: "locale=es" } });
   await expectRedirect("/", 302, "/en/blog");
-  const vi = await request("/vi/blog");
-  expect(vi.headers.get("Set-Cookie")).toMatch(/locale=vi; Max-Age=31536000; Path=\/; (HttpOnly; Secure; )?SameSite=Lax/i);
+  const setCookie = await request("/set-locale/vi?to=/vi/blog");
+  expect(setCookie.status).toBe(302);
+  expect(setCookie.headers.get("Location")).toBe("/vi/blog");
+  expect(setCookie.headers.get("Set-Cookie")).toMatch(/locale=vi; Max-Age=31536000; Path=\/; (HttpOnly; Secure; )?SameSite=Lax/i);
+  expect(setCookie.headers.get("Cache-Control")).toContain("no-store");
 });
 
 it("trailing_slash_and_uppercase_redirect", async () => {
@@ -177,7 +180,7 @@ it("title_max_60_chars", async () => {
 
 it("security_headers_present", async () => {
   const response = await request("/en/blog/p1-live");
-  expect(response.headers.get("Content-Security-Policy")).toContain("script-src 'none'");
+  expect(response.headers.get("Content-Security-Policy")).toContain("script-src 'self';");
   expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
   expect(response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
   expect(response.headers.get("Permissions-Policy")).toContain("geolocation=()");
@@ -193,11 +196,11 @@ it("legacy_locale_less_url_301", async () => {
 });
 
 it("markdown_sanitized_script_stripped", async () => {
-  let scripts = 0;
-  const response = new HTMLRewriter().on("script", { element: () => { scripts++; } })
+  let proseScripts = 0;
+  const response = new HTMLRewriter().on(".prose script", { element: () => { proseScripts++; } })
     .transform(await request("/en/blog/p1-live"));
   expect(await response.text()).toContain("<h2>Body heading</h2>");
-  expect(scripts).toBe(0);
+  expect(proseScripts).toBe(0);
 });
 
 it("index_pagination_canonical", async () => {
@@ -281,11 +284,13 @@ it("non_locale_blog_paths_are_not_405", async () => {
   expect((await request("/fr/blog", { method: "POST" })).status).not.toBe(405);
 });
 
-it("locale_cookie_only_set_when_it_changes", async () => {
+it("cacheable_public_pages_omit_set_cookie", async () => {
   const first = await request("/en/blog");
-  expect(first.headers.get("Set-Cookie")).toContain("locale=en");
-  const again = await request("/en/blog", { headers: { Cookie: "locale=en" } });
-  expect(again.headers.get("Set-Cookie")).toBeNull();
+  expect(first.headers.get("Set-Cookie")).toBeNull();
+  expect(first.headers.get("Cache-Control")).toContain("public");
+  const post = await request("/en/blog/p1-live");
+  expect(post.headers.get("Set-Cookie")).toBeNull();
+  expect(post.headers.get("Cache-Control")).toContain("public");
   const notFound = await request("/en/blog/p1-missing");
   expect(notFound.headers.get("Set-Cookie")).toBeNull();
 });

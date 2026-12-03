@@ -13,6 +13,7 @@
     "seed:build": "bun scripts/build-seed.ts",
     "blog": "bun scripts/blog.ts",
     "test:e2e": "vitest run --project pages",
+    "lighthouse": "lhci autorun",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
   },
@@ -25,6 +26,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@cloudflare/vitest-plugin": "^1.10.2",
+    "@lhci/cli": "^0.16.1",
     "typescript": "6",
     "vitest": "^5.1.2",
     "wrangler": "^4.170.0"

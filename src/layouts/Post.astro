@@ -4,8 +4,10 @@ import Breadcrumbs from "../components/Breadcrumbs.astro";
 import TagList from "../components/TagList.astro";
 import type { Article } from "../lib/content/types";
 import { articlePath, blogPath, dateLabel, tagPath } from "../lib/http";
-import { t } from "../lib/i18n";
+import { getSiteConfig, t } from "../lib/i18n";
+import { buildBlogPostingJsonLd, buildBreadcrumbListJsonLd } from "../lib/jsonld";
 import { renderMarkdown } from "../lib/markdown";
+import { getMediaById } from "../lib/media/service";
 import type { Alternate } from "../lib/seo";
 import Base from "./Base.astro";
 import PostCard from "./PostCard.astro";
@@ -21,9 +23,16 @@ interface Props {
 
 const { article, translations, previous, next, related = [], preview } = Astro.props;
 const { locale, slug, title, publishedAt, updatedAt } = article;
+const site = getSiteConfig(env);
+
+const imageMediaId = article.ogImageMediaId ?? article.coverMediaId;
+const mediaRecord = imageMediaId ? await getMediaById(env.DB, imageMediaId) : null;
+const imageUrl = mediaRecord ? new URL(mediaRecord.url, site.url).href : undefined;
+
 const metadata = {
   title: article.seoTitle ?? title,
   article,
+  ...(imageUrl ? { imageUrl } : {}),
   ...(preview ? { robots: "noindex, nofollow" } : { path: articlePath(locale, slug), translations }),
 };
 const tags = article.tags.map((tag) => ({ tag, href: tagPath(locale, tag) }));
@@ -33,8 +42,14 @@ const breadcrumbs = [
   ...(primaryTag && !preview ? [{ name: primaryTag.tag, href: primaryTag.href }] : []),
   { name: title },
 ];
+const jsonLd = preview
+  ? []
+  : [
+      buildBlogPostingJsonLd(site, article, imageUrl ? { imageUrl } : undefined),
+      buildBreadcrumbListJsonLd(site, breadcrumbs),
+    ];
 ---
-<Base {locale} {metadata} switchTo={translations}>
+<Base {locale} {metadata} switchTo={translations} {jsonLd}>
   <article class="post">
     <header class="post-header">
       <Breadcrumbs label={t(locale, "breadcrumbs")} items={breadcrumbs} />
