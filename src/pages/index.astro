@@ -1,3 +1,13 @@
 ---
+import { env } from "cloudflare:workers";
+import { blogPath } from "../lib/http";
+import { getSiteConfig, isLocale, negotiateLocale } from "../lib/i18n";
+
+const site = getSiteConfig(env);
+const saved = Astro.cookies.get("locale")?.value;
+const locale = isLocale(site, saved) ? saved : negotiateLocale(site, Astro.request.headers.get("Accept-Language"));
+return new Response(null, {
+  status: 302,
+  headers: { Location: blogPath(locale) + Astro.url.search, Vary: "Accept-Language, Cookie" },
+});
 ---
-<html lang="en"><body><h1>hello</h1></body></html>

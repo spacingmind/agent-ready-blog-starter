@@ -1,0 +1,44 @@
+---
+import { env } from "cloudflare:workers";
+import Pagination from "../components/Pagination.astro";
+import { blogPath, tagPath } from "../lib/http";
+import { getSiteConfig, t } from "../lib/i18n";
+import Base from "./Base.astro";
+import PostCard from "./PostCard.astro";
+import type { loadListing } from "./listing";
+
+interface Props {
+  locale: string;
+  page: number;
+  tag?: string;
+  listing: NonNullable<Awaited<ReturnType<typeof loadListing>>>;
+}
+
+const { locale, page, tag, listing: { articles, hasNext } } = Astro.props;
+const site = getSiteConfig(env);
+const pathFor = (language: string) => tag ? tagPath(language, tag) : blogPath(language, page);
+const previous = !tag && page > 1 ? blogPath(locale, page - 1) : undefined;
+const next = hasNext ? blogPath(locale, page + 1) : undefined;
+const title = tag ?? t(locale, "blog");
+const metadata = {
+  title,
+  path: pathFor(locale),
+  previous,
+  next,
+  robots: tag && articles.length < 2 ? "noindex" : undefined,
+};
+const switchTo = site.locales.map((locale) => ({ locale, href: pathFor(locale) }));
+---
+<Base {locale} {metadata} {switchTo}>
+  <h1>{title}</h1>
+  <div class="article-list">
+    {articles.map((article) => <PostCard {locale} {article} />)}
+  </div>
+  {articles.length === 0 && <p>{t(locale, "noPosts")}</p>}
+  <Pagination
+    label={t(locale, "pagination")}
+    {page}
+    prev={previous ? { href: previous, label: t(locale, "previousPage") } : null}
+    next={next ? { href: next, label: t(locale, "nextPage") } : null}
+  />
+</Base>

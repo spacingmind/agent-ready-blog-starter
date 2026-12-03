@@ -1,0 +1,25 @@
+---
+import ArticleCard from "../components/ArticleCard.astro";
+import type { Article } from "../lib/content/types";
+import { articleExcerpt, articlePath, dateLabel, tagPath } from "../lib/http";
+import { t } from "../lib/i18n";
+
+interface Props {
+  locale: string;
+  article: Pick<Article, "slug" | "title" | "publishedAt" | "seoDescription" | "bodyMarkdown" | "tags" | "coverMediaId">;
+}
+
+const { locale, article } = Astro.props;
+const publishedAt = article.publishedAt ?? "";
+---
+<ArticleCard
+  title={article.title}
+  href={articlePath(locale, article.slug)}
+  excerpt={articleExcerpt(article)}
+  {publishedAt}
+  publishedLabel={dateLabel(locale, publishedAt)}
+  tags={article.tags.map((tag) => ({ tag, href: tagPath(locale, tag) }))}
+  coverUrl={article.coverMediaId ? `/media/${encodeURIComponent(article.coverMediaId)}` : null}
+  coverAlt={article.title}
+  readMoreLabel={t(locale, "readMore")}
+/>

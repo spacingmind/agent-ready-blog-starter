@@ -1,0 +1,18 @@
+---
+import Base from "./Base.astro";
+import { blogPath } from "../lib/http";
+import { t } from "../lib/i18n";
+
+interface Props {
+  locale: string;
+  status: 404 | 410;
+  preview?: boolean;
+}
+
+const { locale, status, preview } = Astro.props;
+const title = t(locale, status === 410 ? "gone" : "notFound");
+---
+<Base {locale} metadata={{ title, robots: preview ? "noindex, nofollow" : "noindex" }}>
+  <h1>{title}</h1>
+  <p><a href={blogPath(locale)}>{t(locale, "backToBlog")}</a></p>
+</Base>
