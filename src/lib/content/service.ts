@@ -259,8 +259,11 @@ function utf8ByteLength(s: string): number { return new TextEncoder().encode(s).
 
 export async function syncArticleMediaReferences(db: D1Database, articleId: string, opts: { coverMediaId: string | null; ogImageMediaId: string | null; bodyMarkdown: string; now: string }): Promise<void> {
   const refs = new Set<string>();
-  if (opts.coverMediaId) refs.add(opts.coverMediaId);
-  if (opts.ogImageMediaId) refs.add(opts.ogImageMediaId);
+  for (const explicitId of [opts.coverMediaId, opts.ogImageMediaId]) {
+    if (!explicitId) continue;
+    const row = await db.prepare("SELECT id FROM media WHERE id = ?1").bind(explicitId).first<{ id: string }>();
+    if (row) refs.add(row.id);
+  }
   // resolve sha256 -> media id
   const hashes = extractMediaSha256Refs(opts.bodyMarkdown);
   for (const h of hashes) {
@@ -382,11 +385,7 @@ export async function upsertArticle(db: D1Database, id: string, input: Omit<Crea
   }
   // update
   const now = nowIso(opts.now);
-  const newSlug = input.slug ?? existing.slug;
-  if (newSlug !== existing.slug) {
-    await db.prepare("INSERT OR REPLACE INTO slug_history (locale, slug, article_id, created_at) VALUES (?,?,?,?)").bind(existing.locale, existing.slug, existing.id, now).run();
-  }
-  // validate
+  // validate before mutating slug_history or articles
   if (input.locale && !opts.locales.includes(input.locale)) throw new ApiError(422, "validation_failed", "invalid locale");
   const locale = input.locale ?? existing.locale;
   const title = input.title ?? existing.title;
@@ -395,7 +394,7 @@ export async function upsertArticle(db: D1Database, id: string, input: Omit<Crea
   const slug = input.slug ? input.slug : existing.slug;
   if (input.slug && !isValidSlug(slug)) throw new ApiError(422, "validation_failed", "invalid slug");
   // uniqueness checks if changed
-  if (slug !== existing.slug) {
+  if (slug !== existing.slug || locale !== existing.locale) {
     const dup = await db.prepare("SELECT id FROM articles WHERE locale = ?1 AND slug = ?2 AND deleted_at IS NULL AND id != ?3").bind(locale, slug, id).first();
     if (dup) throw new ApiError(409, "slug_taken", "slug taken");
   }
@@ -403,6 +402,9 @@ export async function upsertArticle(db: D1Database, id: string, input: Omit<Crea
   if (tk !== existing.translation_key || locale !== existing.locale) {
     const dupTk = await db.prepare("SELECT id FROM articles WHERE translation_key = ?1 AND locale = ?2 AND deleted_at IS NULL AND id != ?3").bind(tk, locale, id).first();
     if (dupTk) throw new ApiError(409, "translation_conflict", "translation conflict");
+  }
+  if (slug !== existing.slug) {
+    await db.prepare("INSERT OR REPLACE INTO slug_history (locale, slug, article_id, created_at) VALUES (?,?,?,?)").bind(existing.locale, existing.slug, existing.id, now).run();
   }
 
   await db.prepare(`UPDATE articles SET translation_key=?, locale=?, slug=?, title=?, description=?, body_markdown=?, cover_media_id=?, author=?, seo_title=?, seo_description=?, focus_keyword=?, og_image_media_id=?, noindex=?, status=?, published_at=?, version=?, updated_at=? WHERE id=?`)
@@ -457,12 +459,18 @@ export async function patchArticle(db: D1Database, id: string, patch: PatchArtic
     slug = patch.slug;
     if (!isValidSlug(slug)) throw new ApiError(422, "validation_failed", "invalid slug");
   }
-  if (slug !== existing.slug) {
+  const tk = patch.translationKey ?? existing.translation_key;
+  if (tk !== existing.translation_key || locale !== existing.locale) {
+    const dupTk = await db.prepare("SELECT id FROM articles WHERE translation_key = ?1 AND locale = ?2 AND deleted_at IS NULL AND id != ?3").bind(tk, locale, id).first();
+    if (dupTk) throw new ApiError(409, "translation_conflict", "translation conflict");
+  }
+  if (slug !== existing.slug || locale !== existing.locale) {
     const dup = await db.prepare("SELECT id FROM articles WHERE locale = ?1 AND slug = ?2 AND deleted_at IS NULL AND id != ?3").bind(locale, slug, id).first();
     if (dup) throw new ApiError(409, "slug_taken", "slug taken");
+  }
+  if (slug !== existing.slug) {
     await db.prepare("INSERT OR REPLACE INTO slug_history (locale, slug, article_id, created_at) VALUES (?,?,?,?)").bind(existing.locale, existing.slug, existing.id, now).run();
   }
-  const tk = patch.translationKey ?? existing.translation_key;
   await db.prepare(`UPDATE articles SET translation_key=?, locale=?, slug=?, title=?, description=?, body_markdown=?, cover_media_id=?, author=?, seo_title=?, seo_description=?, focus_keyword=?, og_image_media_id=?, noindex=?, version=?, updated_at=? WHERE id=?`)
     .bind(
       tk, locale, slug, title,
@@ -500,8 +508,11 @@ export async function publishArticle(db: D1Database, id: string, opts?: { publis
   }
   let publishedAt = opts?.publishedAt ?? existing.published_at ?? nowIso(opts?.now);
   if (opts?.publishedAt) {
-    if (!/^\d{4}-\d{2}-\d{2}T/.test(opts.publishedAt)) throw new ApiError(422, "validation_failed", "invalid publishedAt");
-    publishedAt = opts.publishedAt;
+    const parsed = Date.parse(opts.publishedAt);
+    if (!/^\d{4}-\d{2}-\d{2}T/.test(opts.publishedAt) || Number.isNaN(parsed)) {
+      throw new ApiError(422, "validation_failed", "invalid publishedAt");
+    }
+    publishedAt = new Date(parsed).toISOString();
   }
   const now = nowIso(opts?.now);
   await db.prepare("UPDATE articles SET status='published', published_at=?, version=version+1, updated_at=? WHERE id=?").bind(publishedAt, now, id).run();
