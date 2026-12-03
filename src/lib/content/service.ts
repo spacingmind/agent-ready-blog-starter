@@ -560,8 +560,9 @@ export async function deleteArticle(db: D1Database, id: string, opts: { hard: bo
   }
   // record referenced media
   const { results: mediaRows } = await db.prepare("SELECT media_id FROM article_media WHERE article_id = ?1").bind(id).all<{ media_id: string }>();
-  // insert slug_history
-  await db.prepare("INSERT OR REPLACE INTO slug_history (locale, slug, article_id, created_at) VALUES (?,?,?,?)").bind(existing.locale, existing.slug, existing.id, now).run();
+  // Tombstone current slug and any former slugs explicitly (410 Gone) before deleting the article row.
+  await db.prepare("INSERT OR REPLACE INTO slug_history (locale, slug, article_id, created_at) VALUES (?1, ?2, NULL, ?3)").bind(existing.locale, existing.slug, now).run();
+  await db.prepare("UPDATE slug_history SET article_id = NULL WHERE article_id = ?1").bind(id).run();
   await db.prepare("DELETE FROM articles WHERE id = ?1").bind(id).run();
   for (const r of mediaRows) {
     const { results: r2 } = await db.prepare("SELECT 1 FROM article_media WHERE media_id = ?1").bind(r.media_id).all();
