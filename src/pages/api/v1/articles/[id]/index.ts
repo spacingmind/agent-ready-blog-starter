@@ -46,6 +46,11 @@ export const PUT: APIRoute = async ({ request, params }) => {
     if (input.status === "published") {
       requireScope(key, "publish");
       if (!input.publishedAt) input.publishedAt = new Date().toISOString();
+    } else if (input.status === "draft") {
+      const existing = await getArticleById(env.DB, id);
+      if (existing && existing.status === "published") {
+        requireScope(key, "publish");
+      }
     }
     const site = getSiteConfig(env);
     const { article, created, seoWarnings } = await upsertArticle(env.DB, id, input, {

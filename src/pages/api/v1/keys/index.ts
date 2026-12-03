@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
+import { rateLimitFromEnv } from "../../../../lib/api/article-input";
 import { apiErrorResponse } from "../../../../lib/api/errors";
 import { checkWriteRateLimit, jsonResponse, parseJsonBody } from "../../../../lib/api/http";
 import { authenticateRequest, createApiKey, listApiKeys, requireScope } from "../../../../lib/auth/keys";
@@ -17,12 +18,6 @@ function serializeKey(r: ApiKeyRecord) {
   };
 }
 
-function rateLimitFromEnv(): number | undefined {
-  if (!env.API_RATE_LIMIT_PER_MIN) return undefined;
-  const n = Number.parseInt(env.API_RATE_LIMIT_PER_MIN, 10);
-  return Number.isFinite(n) ? n : undefined;
-}
-
 export const GET: APIRoute = async ({ request }) => {
   try {
     const key = await authenticateRequest(env.DB, env, request);
@@ -38,7 +33,7 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const key = await authenticateRequest(env.DB, env, request);
     requireScope(key, "admin");
-    checkWriteRateLimit(key.id, rateLimitFromEnv());
+    checkWriteRateLimit(key.id, rateLimitFromEnv(env.API_RATE_LIMIT_PER_MIN));
     const body = await parseJsonBody<{ name?: unknown; scopes?: unknown }>(request, 32_768);
     const { record, rawKey } = await createApiKey(env.DB, {
       name: typeof body.name === "string" ? body.name : "",

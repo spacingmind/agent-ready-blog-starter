@@ -57,9 +57,9 @@ export function apiErrorResponse(err: unknown): Response {
     }
     return new Response(JSON.stringify(err.toJSON()), { status: err.status, headers });
   }
-  const message = err instanceof Error ? err.message : "Internal server error";
+  console.error("Unhandled API error:", err);
   return new Response(
-    JSON.stringify({ error: { code: "internal_error", message } }),
+    JSON.stringify({ error: { code: "internal_error", message: "Internal server error" } }),
     {
       status: 500,
       headers: {
