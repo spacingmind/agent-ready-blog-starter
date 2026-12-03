@@ -1,0 +1,19 @@
+---
+export interface Props {
+  /** Current locale. */
+  locale: string;
+  /** One entry per locale the visitor can switch to (including the current one). */
+  alternates: { locale: string; label: string; href: string; current: boolean }[];
+  label: string;
+}
+const { alternates, label } = Astro.props;
+---
+<nav class="lang-switcher" aria-label={label}>
+  <ul>
+    {alternates.map((a) => (
+      <li>
+        <a href={a.href} hreflang={a.locale} lang={a.locale} aria-current={a.current ? "true" : undefined}>{a.label}</a>
+      </li>
+    ))}
+  </ul>
+</nav>

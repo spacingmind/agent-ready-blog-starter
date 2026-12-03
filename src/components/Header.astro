@@ -1,0 +1,18 @@
+---
+import LanguageSwitcher from "./LanguageSwitcher.astro";
+export interface Props {
+  siteName: string;
+  locale: string;
+  /** Link to /{locale}/blog. */
+  homeHref: string;
+  blogLabel: string;
+  languageLabel: string;
+  alternates: { locale: string; label: string; href: string; current: boolean }[];
+}
+const { siteName, locale, homeHref, blogLabel, languageLabel, alternates } = Astro.props;
+---
+<header class="site-header">
+  <a class="site-name" href={homeHref}>{siteName}</a>
+  <nav class="site-nav" aria-label={blogLabel}><a href={homeHref}>{blogLabel}</a></nav>
+  <LanguageSwitcher locale={locale} alternates={alternates} label={languageLabel} />
+</header>

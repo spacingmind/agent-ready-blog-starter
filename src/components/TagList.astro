@@ -1,0 +1,12 @@
+---
+export interface Props {
+  label: string;
+  tags: { tag: string; href: string }[];
+}
+const { tags, label } = Astro.props;
+---
+{tags.length > 0 && (
+  <ul class="tag-list" aria-label={label}>
+    {tags.map((t) => <li><a href={t.href} rel="tag">{t.tag}</a></li>)}
+  </ul>
+)}

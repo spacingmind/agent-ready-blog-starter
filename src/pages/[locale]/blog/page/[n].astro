@@ -1,0 +1,24 @@
+---
+import { env } from "cloudflare:workers";
+import ErrorPage from "../../../../layouts/ErrorPage.astro";
+import Listing from "../../../../layouts/Listing.astro";
+import { loadListing } from "../../../../layouts/listing";
+import { getSiteConfig, isLocale } from "../../../../lib/i18n";
+import { blogPath } from "../../../../lib/http";
+
+const site = getSiteConfig(env);
+const prefix = Astro.params.locale;
+const locale = isLocale(site, prefix) ? prefix : site.defaultLocale;
+
+const { n } = Astro.params;
+if (n === "1" && isLocale(site, prefix)) {
+  return new Response(null, {
+    status: 301,
+    headers: { Location: blogPath(locale) + Astro.url.search },
+  });
+}
+const page = /^[1-9]\d*$/.test(n ?? "") ? Number(n) : NaN;
+const listing = isLocale(site, prefix) ? await loadListing(env.DB, locale, page) : null;
+if (!listing) Astro.response.status = 404;
+---
+{listing ? <Listing {locale} {page} {listing} /> : <ErrorPage {locale} status={404} />}

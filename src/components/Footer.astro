@@ -1,0 +1,16 @@
+---
+export interface Props {
+  siteName: string;
+  /** Feed / machine-readable links shown in the footer, e.g. RSS. May be empty. */
+  links: { label: string; href: string }[];
+}
+const { siteName, links } = Astro.props;
+---
+<footer class="site-footer">
+  <p>© {new Date().getFullYear()} {siteName}</p>
+  {links.length > 0 && (
+    <ul>
+      {links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
+    </ul>
+  )}
+</footer>

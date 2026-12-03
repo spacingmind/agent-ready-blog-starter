@@ -1,0 +1,33 @@
+---
+export interface Props {
+  title: string;
+  href: string;
+  excerpt: string;
+  /** ISO 8601. */
+  publishedAt: string;
+  /** Pre-formatted for the locale, e.g. "3 December 2026". */
+  publishedLabel: string;
+  tags: { tag: string; href: string }[];
+  /** Absolute-path cover image URL or null. */
+  coverUrl: string | null;
+  coverAlt: string;
+  readMoreLabel: string;
+}
+const { title, href, excerpt, publishedAt, publishedLabel, tags, coverUrl, coverAlt, readMoreLabel } = Astro.props;
+---
+<article class="article-card">
+  {coverUrl && (
+    <div class="article-card-media">
+      <img src={coverUrl} alt={coverAlt} loading="lazy" decoding="async" />
+    </div>
+  )}
+  <div class="article-card-body">
+    <h2><a href={href}>{title}</a></h2>
+    <p class="meta"><time datetime={publishedAt}>{publishedLabel}</time></p>
+    <p class="article-card-excerpt">{excerpt}</p>
+    <div class="article-card-footer">
+      {tags.length > 0 && <ul class="tag-list">{tags.map((t) => <li><a href={t.href} rel="tag">{t.tag}</a></li>)}</ul>}
+      <a class="read-more" href={href}>{readMoreLabel}<span class="sr-only">: {title}</span></a>
+    </div>
+  </div>
+</article>
