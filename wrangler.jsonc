@@ -24,5 +24,8 @@
       "binding": "MEDIA",
       "bucket_name": "agent-ready-blog-media"
     }
-  ]
+  ],
+  "triggers": {
+    "crons": ["0 3 * * *"]
+  }
 }
