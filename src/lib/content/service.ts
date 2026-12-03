@@ -222,3 +222,20 @@ export async function getAdjacent(
   const [p, n] = await Promise.all([prev ? hydrate(db, [prev]) : [], next ? hydrate(db, [next]) : []]);
   return { previous: p[0] ?? null, next: n[0] ?? null };
 }
+
+// helpers
+export function normalizeTags(tags: string[] | undefined): string[] {
+  const set = new Set<string>();
+  for (const t of tags ?? []) {
+    const s = slugify(t);
+    if (s) set.add(s);
+  }
+  return [...set].sort();
+}
+export function extractMediaSha256Refs(bodyMarkdown: string): string[] {
+  const out = new Set<string>();
+  const re = /\/media\/([0-9a-f]{64})\.[a-z0-9]+/gi;
+  let m;
+  while ((m = re.exec(bodyMarkdown)) !== null) if (m[1]) out.add(m[1]);
+  return [...out];
+}
