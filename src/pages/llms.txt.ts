@@ -22,7 +22,7 @@ export const GET: APIRoute = async () => {
   const now = new Date();
   const byLocale: Record<string, Article[]> = {};
   for (const locale of site.locales) {
-    byLocale[locale] = await allPublishedByLocale(env.DB, locale, now);
+    byLocale[locale] = (await allPublishedByLocale(env.DB, locale, now)).filter((a) => !a.noindex);
   }
   return new Response(buildLlmsTxt(site, byLocale), {
     status: 200,

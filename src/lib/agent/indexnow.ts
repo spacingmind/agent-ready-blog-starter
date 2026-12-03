@@ -14,7 +14,12 @@ export async function pingIndexNow(
   }
 
   const base = siteUrl.replace(/\/+$/, "");
-  const host = new URL(base).host;
+  const parsed = new URL(base);
+  const host = parsed.host;
+  // Never make real outbound IndexNow pings for local/placeholder hosts unless a custom fetchFn is injected (tests).
+  if (!opts.fetchFn && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "example.com")) {
+    return { sent: false };
+  }
   const keyLocation = `${base}/${key}.txt`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);

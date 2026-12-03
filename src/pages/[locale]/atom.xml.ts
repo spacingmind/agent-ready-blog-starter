@@ -10,7 +10,7 @@ export const GET: APIRoute = async ({ params }) => {
   if (!isLocale(site, locale)) {
     return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   }
-  const articles = await listPublished(env.DB, { locale, limit: 200, now: new Date() });
+  const articles = (await listPublished(env.DB, { locale, limit: 200, now: new Date() })).filter((a) => !a.noindex);
   return new Response(buildAtomXml(site, locale, articles), {
     status: 200,
     headers: {
