@@ -1,20 +1,48 @@
 import path from "node:path";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
-import { defineConfig } from "vitest/config";
+import { defineConfig, defineProject } from "vitest/config";
+
+const migrations = () => readD1Migrations(path.join(import.meta.dirname, "migrations"));
 
 export default defineConfig({
-  plugins: [
-    cloudflareTest(async () => {
-      const migrations = await readD1Migrations(path.join(import.meta.dirname, "migrations"));
-      return {
-        // Unit tests of the content service and libs run against local (miniflare) D1/R2 only.
-        main: "./test/worker-stub.ts",
-        wrangler: { configPath: "./wrangler.jsonc" },
-        miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
-      };
-    }),
-  ],
   test: {
-    include: ["test/**/*.test.ts"],
+    projects: [
+      defineProject({
+        plugins: [
+          cloudflareTest(async () => ({
+            main: "./test/worker-stub.ts",
+            remoteBindings: false,
+            wrangler: { configPath: "./wrangler.jsonc" },
+            miniflare: { bindings: { TEST_MIGRATIONS: await migrations() } },
+          })),
+        ],
+        test: {
+          name: "unit",
+          include: ["test/**/*.test.ts"],
+          exclude: ["test/pages*.test.ts"],
+        },
+      }),
+      defineProject({
+        plugins: [
+          cloudflareTest(async () => ({
+            // The global setup builds the actual adapter entrypoint and its asset manifest.
+            wrangler: { configPath: "./dist/server/wrangler.json" },
+            remoteBindings: false,
+            miniflare: {
+              bindings: {
+                TEST_MIGRATIONS: await migrations(),
+                GOOGLE_SITE_VERIFICATION: "google-test",
+                BING_SITE_VERIFICATION: "bing-test",
+              },
+            },
+          })),
+        ],
+        test: {
+          name: "pages",
+          include: ["test/pages*.test.ts"],
+          globalSetup: "./test/pages-global-setup.ts",
+        },
+      }),
+    ],
   },
 });

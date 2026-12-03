@@ -10,6 +10,7 @@
     "preview": "wrangler types && astro preview",
     "typecheck": "wrangler types && astro check",
     "test": "vitest run",
+    "test:e2e": "vitest run --project pages",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
   },
