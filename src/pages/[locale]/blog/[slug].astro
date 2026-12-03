@@ -1,0 +1,40 @@
+---
+import { env } from "cloudflare:workers";
+import ErrorPage from "../../../layouts/ErrorPage.astro";
+import Post from "../../../layouts/Post.astro";
+import { getAdjacent, getPublishedTranslations, listRelated, resolveSlug } from "../../../lib/content/service";
+import { articlePath } from "../../../lib/http";
+import { getSiteConfig, isLocale } from "../../../lib/i18n";
+import { isValidSlug } from "../../../lib/slug";
+
+const site = getSiteConfig(env);
+const { locale: prefix, slug } = Astro.params;
+const locale = isLocale(site, prefix) ? prefix : site.defaultLocale;
+const now = new Date();
+const result = isLocale(site, prefix) && slug && isValidSlug(slug)
+  ? await resolveSlug(env.DB, locale, slug, now)
+  : { kind: "missing" } as const;
+
+if (result.kind === "redirect") {
+  return new Response(null, {
+    status: 301,
+    headers: { Location: articlePath(locale, result.slug) + Astro.url.search },
+  });
+}
+
+let post;
+if (result.kind === "article") {
+  const { article } = result;
+  const [versions, adjacent, related] = await Promise.all([
+    getPublishedTranslations(env.DB, article.translationKey, now),
+    getAdjacent(env.DB, article, now),
+    listRelated(env.DB, article, 3, now),
+  ]);
+  const translations = versions.map(({ locale, slug }) => ({ locale, href: articlePath(locale, slug) }));
+  post = { article, translations, ...adjacent, related };
+}
+
+const status = result.kind === "gone" ? 410 : 404;
+if (!post) Astro.response.status = status;
+---
+{post ? <Post {...post} /> : <ErrorPage {locale} {status} />}

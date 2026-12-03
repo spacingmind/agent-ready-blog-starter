@@ -1,0 +1,65 @@
+---
+import { env } from "cloudflare:workers";
+import Breadcrumbs from "../components/Breadcrumbs.astro";
+import TagList from "../components/TagList.astro";
+import type { Article } from "../lib/content/types";
+import { articlePath, blogPath, dateLabel, tagPath } from "../lib/http";
+import { t } from "../lib/i18n";
+import { renderMarkdown } from "../lib/markdown";
+import type { Alternate } from "../lib/seo";
+import Base from "./Base.astro";
+import PostCard from "./PostCard.astro";
+
+interface Props {
+  article: Article;
+  translations?: Alternate[];
+  previous?: Article | null;
+  next?: Article | null;
+  related?: Article[];
+  preview?: boolean;
+}
+
+const { article, translations, previous, next, related = [], preview } = Astro.props;
+const { locale, slug, title, publishedAt, updatedAt } = article;
+const metadata = {
+  title: article.seoTitle ?? title,
+  article,
+  ...(preview ? { robots: "noindex, nofollow" } : { path: articlePath(locale, slug), translations }),
+};
+const tags = article.tags.map((tag) => ({ tag, href: tagPath(locale, tag) }));
+const primaryTag = tags[0];
+const breadcrumbs = [
+  { name: t(locale, "blog"), href: blogPath(locale) },
+  ...(primaryTag && !preview ? [{ name: primaryTag.tag, href: primaryTag.href }] : []),
+  { name: title },
+];
+---
+<Base {locale} {metadata} switchTo={translations}>
+  <article class="post">
+    <header class="post-header">
+      <Breadcrumbs label={t(locale, "breadcrumbs")} items={breadcrumbs} />
+      <h1>{title}</h1>
+      <p class="byline">{article.author ?? env.SITE_NAME}</p>
+      <p class="meta">
+        {publishedAt && <span>{t(locale, "publishedOn")} <time datetime={publishedAt}>{dateLabel(locale, publishedAt)}</time></span>}
+        {updatedAt !== publishedAt && <span>{t(locale, "updated")} <time datetime={updatedAt}>{dateLabel(locale, updatedAt)}</time></span>}
+      </p>
+    </header>
+    <div class="prose" set:html={renderMarkdown(article.bodyMarkdown)} />
+    <footer class="post-footer">
+      <TagList label={t(locale, "tags")} {tags} />
+      {(previous || next) && (
+        <nav class="post-nav" aria-label={t(locale, "postNavigation")}>
+          {previous && <a rel="prev" href={articlePath(locale, previous.slug)}>{t(locale, "previousPost")}: {previous.title}</a>}
+          {next && <a rel="next" href={articlePath(locale, next.slug)}>{t(locale, "nextPost")}: {next.title}</a>}
+        </nav>
+      )}
+      {related.length > 0 && (
+        <section class="related">
+          <h2>{t(locale, "relatedPosts")}</h2>
+          {related.map((article) => <PostCard {locale} {article} />)}
+        </section>
+      )}
+    </footer>
+  </article>
+</Base>

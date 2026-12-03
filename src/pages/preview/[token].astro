@@ -1,0 +1,14 @@
+---
+import { env } from "cloudflare:workers";
+import Post from "../../layouts/Post.astro";
+import ErrorPage from "../../layouts/ErrorPage.astro";
+import { getByPreviewToken } from "../../lib/content/service";
+import { getSiteConfig } from "../../lib/i18n";
+
+const { token } = Astro.params;
+const article = token ? await getByPreviewToken(env.DB, token) : null;
+if (!article) Astro.response.status = 404;
+---
+{article
+  ? <Post {article} preview />
+  : <ErrorPage locale={getSiteConfig(env).defaultLocale} status={404} preview />}

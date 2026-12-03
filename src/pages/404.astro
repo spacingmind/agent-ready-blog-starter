@@ -1,0 +1,10 @@
+---
+import { env } from "cloudflare:workers";
+import ErrorPage from "../layouts/ErrorPage.astro";
+import { localeFromPath } from "../lib/http";
+import { getSiteConfig } from "../lib/i18n";
+
+Astro.response.status = 404;
+const locale = localeFromPath(getSiteConfig(env), Astro.originPathname);
+---
+<ErrorPage {locale} status={404} />

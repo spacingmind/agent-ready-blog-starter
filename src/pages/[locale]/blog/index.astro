@@ -1,0 +1,14 @@
+---
+import { env } from "cloudflare:workers";
+import ErrorPage from "../../../layouts/ErrorPage.astro";
+import Listing from "../../../layouts/Listing.astro";
+import { loadListing } from "../../../layouts/listing";
+import { getSiteConfig, isLocale } from "../../../lib/i18n";
+
+const site = getSiteConfig(env);
+const prefix = Astro.params.locale;
+const locale = isLocale(site, prefix) ? prefix : site.defaultLocale;
+const listing = isLocale(site, prefix) ? await loadListing(env.DB, locale, 1) : null;
+if (!listing) Astro.response.status = 404;
+---
+{listing ? <Listing {locale} page={1} {listing} /> : <ErrorPage {locale} status={404} />}
