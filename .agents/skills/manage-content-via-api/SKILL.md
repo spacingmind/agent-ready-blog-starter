@@ -1,0 +1,134 @@
+---
+name: manage-content-via-api
+description: CRUD guide for managing blog content through the CLI, admin MCP, and REST Content API. Covers auth, scopes, ETag concurrency, media uploads, and the rule that agents draft while humans publish.
+---
+
+# Manage content via API
+
+Use this skill when creating, reading, updating, deleting, or publishing content through supported interfaces.
+
+## Ground rules
+
+- **Everything goes through the content service.** Use the CLI, admin MCP server, or REST Content API. Never write to D1 directly.
+- **Agents draft; humans publish.** Agents may create and edit drafts. Do not publish unless a human explicitly asked for it.
+- **Drafts stay private.** Do not expose drafts on public surfaces.
+- **Fix `seo_warnings` before asking to publish.**
+
+## Authentication and scopes
+
+All management endpoints require `Authorization: Bearer <key>`.
+
+Scopes:
+
+- `read_drafts`: read drafts/private article state.
+- `write`: create/update articles and upload media.
+- `publish`: publish/unpublish.
+- `delete`: delete articles/media as allowed.
+- `admin`: manage API keys.
+
+Bootstrap `PUBLISH_API_KEY` has all scopes. Prefer scoped keys for normal work.
+
+## CLI (`bun run blog ...`)
+
+The CLI calls the REST API. Configure with flags or env vars:
+
+```sh
+export BLOG_URL="https://your-site.example.com"
+export BLOG_API_KEY="blog_..."
+# or pass --url and --key
+```
+
+### Articles
+
+```sh
+bun run blog list --locale en --status draft
+bun run blog get <article-id>
+bun run blog create ./draft.en.md
+bun run blog create ./draft.en.md --id <article-id>   # PUT/upsert by id
+bun run blog update <article-id> ./draft.en.md
+bun run blog publish <article-id>
+bun run blog publish <article-id> --at 2026-12-10T09:00:00.000Z
+bun run blog unpublish <article-id>
+bun run blog delete <article-id>
+bun run blog delete <article-id> --hard
+```
+
+Notes:
+
+- `create`/`update` read Markdown frontmatter + body. Local image paths in frontmatter/body can be uploaded and rewritten.
+- `update`, `publish`, `unpublish`, and `delete` accept `--if-match <etag-or-version>` for optimistic concurrency.
+- CLI prints JSON responses; create/update print `seo_warnings` to stderr when present.
+
+### Media
+
+```sh
+bun run blog media list
+bun run blog media upload ./image.png --alt "Descriptive alt text"
+bun run blog media upload https://example.com/image.png --alt "Descriptive alt text"
+bun run blog media delete <media-id>
+```
+
+### Keys
+
+```sh
+bun run blog keys list
+bun run blog keys create --name agent-writer --scopes read_drafts,write
+bun run blog keys revoke <key-id>
+```
+
+## Admin MCP (`/mcp/admin`)
+
+Connect with a Bearer API key. Tools are exposed based on scopes.
+
+Common tools:
+
+- `list_articles`, `get_article` - read articles; drafts require `read_drafts`.
+- `create_article`, `update_article` - require `write`.
+- `publish_article`, `unpublish_article` - require `publish`.
+- `delete_article` - requires `delete`; `hard=true` performs hard delete.
+- `upload_media` - requires `write`; accepts `alt` and either `source_url` or `base64` (<= 2 MiB).
+
+Image placeholder flow: include `images` in `create_article`/`update_article` with `placeholder`, `source_url`, and `alt`. The server uploads media and replaces placeholders in the markdown body.
+
+## REST API (`/api/v1/*`)
+
+### Site
+
+- `GET /api/v1/site` - returns site config, key scopes, and useful links.
+
+### Articles
+
+- `GET /api/v1/articles` - list; supports `locale`, `status`, `tag`, `q`, `cursor`, `limit`. `status=draft` requires `read_drafts`.
+- `POST /api/v1/articles` - create (`write`; `publish` if creating published).
+- `GET /api/v1/articles/:id` - fetch by id. Draft/private requires `read_drafts`.
+- `PUT /api/v1/articles/:id` - upsert/create-or-replace by id (`write`; `publish` for published transitions).
+- `PATCH /api/v1/articles/:id` - partial update (`write`).
+- `POST /api/v1/articles/:id/publish` - publish (`publish`). Optional `published_at`.
+- `POST /api/v1/articles/:id/unpublish` - unpublish to draft (`publish`).
+- `DELETE /api/v1/articles/:id?hard=true` - delete (`delete`).
+- `GET /api/v1/articles/:id/seo` - SEO lint/warnings.
+
+### Media
+
+- `GET /api/v1/media` - list media.
+- `POST /api/v1/media` - upload. Multipart form: `file`, `alt`. JSON: `source_url`, `alt`. Requires `write`.
+- `DELETE /api/v1/media/:id` - delete media.
+
+### Keys
+
+- `GET /api/v1/keys` - list keys (`admin`).
+- `POST /api/v1/keys` - create key (`admin`), returns raw `key` once.
+- `DELETE /api/v1/keys/:id` - revoke key (`admin`).
+
+## Concurrency with ETag / If-Match
+
+Article responses include `ETag: "<version>"`. For mutating requests, send the expected version either as:
+
+- `If-Match: "<version>"` header, or
+- `version` in the JSON body (where supported).
+
+If the version does not match, the API returns a conflict. Always re-read the latest article before retrying a conflicted update.
+
+## External clients
+
+External clients (for example, lazypost or custom scripts) should use the same REST API and scoped keys. They must follow the same rules: no direct D1 writes, no publishing without explicit human intent, and preserve drafts/private content boundaries.
