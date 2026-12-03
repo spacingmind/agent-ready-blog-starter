@@ -113,9 +113,14 @@ describe("Agent-readiness & Classic SEO checklist (built Worker)", () => {
     expect(mdExt.status).toBe(200);
     expect(mdExt.headers.get("content-type")).toContain("text/markdown");
 
-    // Drafts never exposed via markdown negotiation or .md URL
+    // Drafts and noindex posts never exposed via markdown negotiation or .md URL
     expect((await req("/en/blog/secret-draft", { headers: { Accept: "text/markdown" } })).status).toBe(404);
     expect((await req("/en/blog/secret-draft.md")).status).toBe(404);
+    expect((await req("/en/blog/hidden-noindex", { headers: { Accept: "text/markdown" } })).status).toBe(404);
+    expect((await req("/en/blog/hidden-noindex.md")).status).toBe(404);
+    const mdIndex = await (await req("/en/blog", { headers: { Accept: "text/markdown" } })).text();
+    expect(mdIndex).not.toContain("secret-draft");
+    expect(mdIndex).not.toContain("hidden-noindex");
   });
 
   it("link_headers_present", async () => {
@@ -175,13 +180,26 @@ describe("Agent-readiness & Classic SEO checklist (built Worker)", () => {
     const listJson = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
     expect(listJson.result.tools.map((t) => t.name)).toEqual(["list_posts", "get_post", "search_posts"]);
 
-    // Draft never appears in public MCP
+    // Draft and noindex posts never appear in public MCP
     const draftCall = await rpc("/mcp", "tools/call", {
       name: "get_post",
       arguments: { locale: "en", slug: "secret-draft" },
     });
     const draftJson = (await draftCall.json()) as { result: { isError?: boolean } };
     expect(draftJson.result.isError).toBe(true);
+
+    const noindexCall = await rpc("/mcp", "tools/call", {
+      name: "get_post",
+      arguments: { locale: "en", slug: "hidden-noindex" },
+    });
+    expect(((await noindexCall.json()) as { result: { isError?: boolean } }).result.isError).toBe(true);
+
+    const searchNoindex = await rpc("/mcp", "tools/call", {
+      name: "search_posts",
+      arguments: { query: "Hidden Noindex", locale: "en" },
+    });
+    const searchJson = (await searchNoindex.json()) as { result: { content: Array<{ text: string }> } };
+    expect(JSON.parse(searchJson.result.content[0]!.text)).toHaveLength(0);
 
     // Admin MCP rejects missing key with 401 and accepts valid key
     expect((await rpc("/mcp/admin", "tools/list")).status).toBe(401);

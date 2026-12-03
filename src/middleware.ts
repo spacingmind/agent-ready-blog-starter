@@ -123,7 +123,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
     let mdRes: Response;
     if (isMarkdownExtIndex || publicBlogIndex) {
-      const articles = await listPublished(env.DB, { locale, limit: 50 });
+      const articles = (await listPublished(env.DB, { locale, limit: 50 })).filter((a) => !a.noindex);
       const md = renderBlogIndexMarkdown(site, locale, articles);
       const link = buildDiscoveryLinkHeaders(site, {
         markdownAlternate: new URL(`${blogPath(locale)}.md`, site.url).href,
@@ -137,7 +137,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
         mdRes = new Response(null, { status: 301, headers: { Location: dest, Vary: "Accept" } });
       } else if (resolved.kind === "gone") {
         mdRes = new Response("Gone", { status: 410, headers: { "Content-Type": "text/plain; charset=utf-8", Vary: "Accept" } });
-      } else if (resolved.kind === "missing") {
+      } else if (resolved.kind === "missing" || (resolved.kind === "article" && resolved.article.noindex)) {
         mdRes = new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", Vary: "Accept" } });
       } else {
         const md = renderArticleMarkdown(site, resolved.article);

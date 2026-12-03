@@ -24,7 +24,7 @@ export function buildPublicMcpTools(db: D1Database, site: SiteConfig): McpToolDe
         const locale = typeof args.locale === "string" ? args.locale : site.defaultLocale;
         const tag = typeof args.tag === "string" ? args.tag : undefined;
         const limit = typeof args.limit === "number" ? args.limit : undefined;
-        const articles = await listPublished(db, { locale, ...(tag ? { tag } : {}), ...(limit !== undefined ? { limit } : {}) });
+        const articles = (await listPublished(db, { locale, ...(tag ? { tag } : {}), ...(limit !== undefined ? { limit } : {}) })).filter((a) => !a.noindex);
         return articles.map((a) => serializeArticle(a, site.url));
       },
     },
@@ -44,7 +44,7 @@ export function buildPublicMcpTools(db: D1Database, site: SiteConfig): McpToolDe
         const locale = String(args.locale ?? "");
         const slug = String(args.slug ?? "");
         const article = await getPublishedBySlug(db, locale, slug);
-        if (!article) throw new ApiError(404, "not_found", "not found");
+        if (!article || article.noindex) throw new ApiError(404, "not_found", "not found");
         return serializeArticle(article, site.url);
       },
     },
@@ -71,7 +71,7 @@ export function buildPublicMcpTools(db: D1Database, site: SiteConfig): McpToolDe
           ...(locale ? { locale } : {}),
           ...(limit !== undefined ? { limit } : {}),
         });
-        return result.items.map((a) => serializeArticle(a, site.url));
+        return result.items.filter((a) => !a.noindex).map((a) => serializeArticle(a, site.url));
       },
     },
   ];
