@@ -274,8 +274,18 @@ describe("Agent-readiness & Classic SEO checklist (built Worker)", () => {
     const siteRes = await fetchOrigin("/api/v1/site", {
       headers: { Authorization: `Bearer ${BOOTSTRAP_KEY}` },
     });
-    const siteJson = (await siteRes.json()) as { url: string };
+    const siteJson = (await siteRes.json()) as { url: string; links: { style: string; rules: string } };
     expect(siteJson.url).toBe("https://my-blog.workers.dev");
+    expect(siteJson.links.style).toBe("https://my-blog.workers.dev/content/STYLE.md");
+    expect(siteJson.links.rules).toBe("https://my-blog.workers.dev/content/RULES.md");
+
+    const styleRes = await worker.fetch(siteJson.links.style);
+    expect(styleRes.status).toBe(200);
+    expect(styleRes.headers.get("content-type")).toContain("text/markdown");
+
+    const rulesRes = await worker.fetch(siteJson.links.rules);
+    expect(rulesRes.status).toBe(200);
+    expect(rulesRes.headers.get("content-type")).toContain("text/markdown");
   });
 
   it("lighthouse_ci_thresholds configured in lighthouserc.json", () => {

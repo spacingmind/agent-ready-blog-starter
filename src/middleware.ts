@@ -24,6 +24,7 @@ const contentSecurityPolicy = [
 
 const STATIC_MACHINE_PREFIXES = new Set([
   "api",
+  "content",
   "media",
   "mcp",
   ".well-known",
