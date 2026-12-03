@@ -13,13 +13,18 @@ export default defineConfig({
             main: "./test/worker-stub.ts",
             remoteBindings: false,
             wrangler: { configPath: "./wrangler.jsonc" },
-            miniflare: { bindings: { TEST_MIGRATIONS: await migrations() } },
+            miniflare: {
+              bindings: {
+                TEST_MIGRATIONS: await migrations(),
+                PUBLISH_API_KEY: "test-bootstrap-key",
+              },
+            },
           })),
         ],
         test: {
           name: "unit",
           include: ["test/**/*.test.ts"],
-          exclude: ["test/pages*.test.ts"],
+          exclude: ["test/pages*.test.ts", "test/api*.test.ts"],
         },
       }),
       defineProject({
@@ -31,6 +36,7 @@ export default defineConfig({
             miniflare: {
               bindings: {
                 TEST_MIGRATIONS: await migrations(),
+                PUBLISH_API_KEY: "test-bootstrap-key",
                 GOOGLE_SITE_VERIFICATION: "google-test",
                 BING_SITE_VERIFICATION: "bing-test",
               },
@@ -39,7 +45,7 @@ export default defineConfig({
         ],
         test: {
           name: "pages",
-          include: ["test/pages*.test.ts"],
+          include: ["test/pages*.test.ts", "test/api*.test.ts"],
           globalSetup: "./test/pages-global-setup.ts",
         },
       }),
