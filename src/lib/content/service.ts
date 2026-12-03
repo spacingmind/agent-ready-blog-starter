@@ -88,6 +88,7 @@ export interface ListPublishedOptions {
   locale: string;
   tag?: string;
   limit?: number;
+  offset?: number;
   now?: Date;
 }
 
@@ -95,8 +96,9 @@ export interface ListPublishedOptions {
 export async function listPublished(db: D1Database, opts: ListPublishedOptions): Promise<Article[]> {
   const now = (opts.now ?? new Date()).toISOString();
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+  const offset = Math.max(Math.trunc(opts.offset ?? 0), 0);
   const tagClause = opts.tag ? "AND EXISTS (SELECT 1 FROM article_tags t WHERE t.article_id = a.id AND t.tag = ?3)" : "";
-  const sql = `SELECT a.* FROM articles a WHERE a.locale = ?2 AND ${PUBLIC_FILTER} ${tagClause} ORDER BY a.published_at DESC, a.id LIMIT ${limit}`;
+  const sql = `SELECT a.* FROM articles a WHERE a.locale = ?2 AND ${PUBLIC_FILTER} ${tagClause} ORDER BY a.published_at DESC, a.id LIMIT ${limit} OFFSET ${offset}`;
   const stmt = db.prepare(sql);
   const bound = opts.tag ? stmt.bind(now, opts.locale, opts.tag) : stmt.bind(now, opts.locale);
   const { results } = await bound.all<ArticleRow>();

@@ -252,3 +252,9 @@ it("rejects_reserved_route_slugs", () => {
   expect(isValidSlug("page")).toBe(false);
   expect(isValidSlug("tag")).toBe(false);
 });
+
+it("malformed_percent_encoding_is_4xx_and_listings_have_descriptions", async () => {
+  expect([400, 404]).toContain((await request("/en/blog/tag/%E0%A4%A")).status);
+  const html = await (await request("/en/blog")).text();
+  expect(html).toMatch(/<meta name="description" content="[^"]+"/);
+});

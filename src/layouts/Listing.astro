@@ -20,8 +20,12 @@ const pathFor = (language: string) => tag ? tagPath(language, tag) : blogPath(la
 const previous = !tag && page > 1 ? blogPath(locale, page - 1) : undefined;
 const next = hasNext ? blogPath(locale, page + 1) : undefined;
 const title = tag ?? t(locale, "blog");
+const description = tag
+  ? `${t(locale, "postsTagged")} “${tag}” · ${site.name}`
+  : `${t(locale, "latestPosts")} ${site.name}`;
 const metadata = {
   title,
+  description,
   path: pathFor(locale),
   previous,
   next,

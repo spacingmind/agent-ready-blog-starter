@@ -8,7 +8,12 @@ import { getSiteConfig, isLocale } from "../../../../lib/i18n";
 const site = getSiteConfig(env);
 const prefix = Astro.params.locale;
 const locale = isLocale(site, prefix) ? prefix : site.defaultLocale;
-const tag = decodeURIComponent(Astro.url.pathname.split("/")[4] ?? "");
+let tag = "";
+try {
+  tag = decodeURIComponent(Astro.url.pathname.split("/")[4] ?? "");
+} catch {
+  // Malformed percent-encoding: falls through to a real 404.
+}
 const listing = isLocale(site, prefix) ? await loadListing(env.DB, locale, 1, tag) : null;
 if (!listing) Astro.response.status = 404;
 ---
