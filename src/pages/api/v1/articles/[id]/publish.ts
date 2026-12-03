@@ -30,7 +30,7 @@ export const POST: APIRoute = async ({ request, params }) => {
       }
       publishedAt = body.published_at;
     }
-    const site = getSiteConfig(env);
+    const site = getSiteConfig(env, new URL(request.url).origin);
     const { article, seoWarnings } = await publishArticle(env.DB, id, {
       siteUrl: site.url,
       ...(publishedAt !== undefined ? { publishedAt } : {}),

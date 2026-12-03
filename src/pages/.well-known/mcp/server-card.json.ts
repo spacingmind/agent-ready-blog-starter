@@ -3,8 +3,8 @@ import { env } from "cloudflare:workers";
 import { buildMcpServerCard } from "../../../lib/mcp/public-tools";
 import { getSiteConfig } from "../../../lib/i18n";
 
-export const GET: APIRoute = () => {
-  const site = getSiteConfig(env);
+export const GET: APIRoute = ({ request }) => {
+  const site = getSiteConfig(env, new URL(request.url).origin);
   const card = buildMcpServerCard(site);
   return new Response(JSON.stringify(card), {
     status: 200,

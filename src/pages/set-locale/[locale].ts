@@ -11,7 +11,7 @@ function safeReturnPath(raw: string | null, fallback: string): string {
 }
 
 export const GET: APIRoute = ({ params, url, cookies }) => {
-  const site = getSiteConfig(env);
+  const site = getSiteConfig(env, url.origin);
   const locale = params.locale?.toLowerCase();
   if (!isLocale(site, locale)) {
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });

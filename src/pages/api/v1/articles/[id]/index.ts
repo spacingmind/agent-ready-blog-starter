@@ -25,7 +25,7 @@ export const GET: APIRoute = async ({ request, params }) => {
     if (!isPubliclyVisible(article) && !key.scopes.includes("read_drafts")) {
       throw new ApiError(403, "insufficient_scope", "Missing scope: read_drafts");
     }
-    const site = getSiteConfig(env);
+    const site = getSiteConfig(env, new URL(request.url).origin);
     return jsonResponse(serializeArticle(article, site.url), {
       headers: { ETag: articleEtag(article.version) },
     });
@@ -53,7 +53,7 @@ export const PUT: APIRoute = async ({ request, params }) => {
         requireScope(key, "publish");
       }
     }
-    const site = getSiteConfig(env);
+    const site = getSiteConfig(env, new URL(request.url).origin);
     const before = await getArticleById(env.DB, id);
     const { article, created, seoWarnings } = await upsertArticle(env.DB, id, input, {
       locales: site.locales,
@@ -87,7 +87,7 @@ export const PATCH: APIRoute = async ({ request, params }) => {
     const raw = await parseJsonBody<Record<string, unknown>>(request);
     const expectedVersion = parseExpectedVersion(request, raw.version);
     const patch = mapPatchArticleBody(raw);
-    const site = getSiteConfig(env);
+    const site = getSiteConfig(env, new URL(request.url).origin);
     const before = await getArticleById(env.DB, id);
     const { article, seoWarnings } = await patchArticle(env.DB, id, patch, {
       locales: site.locales,
@@ -126,7 +126,7 @@ export const DELETE: APIRoute = async ({ request, params, url }) => {
       ...(expectedVersion !== undefined ? { expectedVersion } : {}),
     });
     if (before) {
-      const site = getSiteConfig(env);
+      const site = getSiteConfig(env, new URL(request.url).origin);
       await onArticleMutated(env, site, { locale: before.locale, slug: before.slug, pingSearchEngines: true });
     }
     return jsonResponse(result, { status: 200 });

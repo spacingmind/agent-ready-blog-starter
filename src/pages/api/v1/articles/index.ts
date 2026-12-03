@@ -12,7 +12,7 @@ import { getSiteConfig } from "../../../../lib/i18n";
 export const GET: APIRoute = async ({ request, url }) => {
   try {
     const key = await authenticateRequest(env.DB, env, request);
-    const site = getSiteConfig(env);
+    const site = getSiteConfig(env, new URL(request.url).origin);
     const includeDrafts = key.scopes.includes("read_drafts");
     const statusParam = url.searchParams.get("status");
     let status: ArticleStatus | undefined;
@@ -65,7 +65,7 @@ export const POST: APIRoute = async ({ request }) => {
       requireScope(key, "publish");
       if (!input.publishedAt) input.publishedAt = new Date().toISOString();
     }
-    const site = getSiteConfig(env);
+    const site = getSiteConfig(env, new URL(request.url).origin);
     const { article, seoWarnings } = await createArticle(env.DB, input, {
       locales: site.locales,
       siteUrl: site.url,
