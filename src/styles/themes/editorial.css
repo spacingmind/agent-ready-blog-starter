@@ -1,0 +1,42 @@
+:root[data-theme="editorial"] {
+  --bg: #faf9f7;
+  --bg-sub: #f1eee8;
+  --text: #1a1917;
+  --muted: #57534d;
+  --border: #e2ddd5;
+  --border-hi: #c9c2b8;
+  --accent: #0f5c52;
+  --accent-hi: #0a423b;
+  --accent-bg: #e3f0ee;
+  --accent-ink: #ffffff;
+  --r-sm: 0.25rem;
+  --r-md: 0.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="editorial"]:not([data-color-mode="light"]) {
+    --bg: #131413;
+    --bg-sub: #1c1e1c;
+    --text: #eceae4;
+    --muted: #a4a199;
+    --border: #2c2f2c;
+    --border-hi: #434743;
+    --accent: #64c8ba;
+    --accent-hi: #86dad0;
+    --accent-bg: #172b28;
+    --accent-ink: #0c1715;
+  }
+}
+
+:root[data-theme="editorial"][data-color-mode="dark"] {
+  --bg: #131413;
+  --bg-sub: #1c1e1c;
+  --text: #eceae4;
+  --muted: #a4a199;
+  --border: #2c2f2c;
+  --border-hi: #434743;
+  --accent: #64c8ba;
+  --accent-hi: #86dad0;
+  --accent-bg: #172b28;
+  --accent-ink: #0c1715;
+}
