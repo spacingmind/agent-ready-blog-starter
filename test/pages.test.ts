@@ -80,7 +80,7 @@ it("not_found_404_status", async () => {
     const response = await request(path);
     expect(response.status, path).toBe(404);
     const html = await response.text();
-    expect(html).toContain(`<html lang="${locale}">`);
+    expect(html).toContain(`<html lang="${locale}"`);
     expect(html).toContain(`href="/${locale}/blog"`);
   }
 });
@@ -180,7 +180,7 @@ it("title_max_60_chars", async () => {
 
 it("security_headers_present", async () => {
   const response = await request("/en/blog/p1-live");
-  expect(response.headers.get("Content-Security-Policy")).toContain("script-src 'self';");
+  expect(response.headers.get("Content-Security-Policy")).toContain("script-src 'self' 'sha256-");
   expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
   expect(response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
   expect(response.headers.get("Permissions-Policy")).toContain("geolocation=()");

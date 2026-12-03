@@ -1,14 +1,14 @@
 ---
 import { env } from "cloudflare:workers";
-import Breadcrumbs from "../components/Breadcrumbs.astro";
-import TagList from "../components/TagList.astro";
+import ArticleLayout from "../components/ArticleLayout.astro";
 import type { Article } from "../lib/content/types";
 import { articlePath, blogPath, dateLabel, tagPath } from "../lib/http";
 import { getSiteConfig, t } from "../lib/i18n";
 import { buildBlogPostingJsonLd, buildBreadcrumbListJsonLd } from "../lib/jsonld";
-import { renderMarkdown } from "../lib/markdown";
+import { estimateReadingTime, extractToc, renderMarkdown } from "../lib/markdown";
 import { getMediaById } from "../lib/media/service";
 import type { Alternate } from "../lib/seo";
+import { resolveSiteConfig } from "../site.config";
 import Base from "./Base.astro";
 import PostCard from "./PostCard.astro";
 
@@ -24,10 +24,13 @@ interface Props {
 const { article, translations, previous, next, related = [], preview } = Astro.props;
 const { locale, slug, title, publishedAt, updatedAt } = article;
 const site = getSiteConfig(env, Astro.url.origin);
+const userConfig = resolveSiteConfig(env);
 
-const imageMediaId = article.ogImageMediaId ?? article.coverMediaId;
-const mediaRecord = imageMediaId ? await getMediaById(env.DB, imageMediaId) : null;
-const imageUrl = mediaRecord ? new URL(mediaRecord.url, site.url).href : undefined;
+const coverMedia = article.coverMediaId ? await getMediaById(env.DB, article.coverMediaId) : null;
+const ogMedia = article.ogImageMediaId && article.ogImageMediaId !== article.coverMediaId
+  ? await getMediaById(env.DB, article.ogImageMediaId)
+  : coverMedia;
+const imageUrl = ogMedia ? new URL(ogMedia.url, site.url).href : undefined;
 
 const metadata = {
   title: article.seoTitle ?? title,
@@ -45,36 +48,58 @@ const breadcrumbs = [
 const jsonLd = preview
   ? []
   : [
-      buildBlogPostingJsonLd(site, article, imageUrl ? { imageUrl } : undefined),
+      buildBlogPostingJsonLd(site, article, {
+        ...(imageUrl ? { imageUrl } : {}),
+        ...(userConfig.defaultAuthor.url ? { authorUrl: userConfig.defaultAuthor.url } : {}),
+      }),
       buildBreadcrumbListJsonLd(site, breadcrumbs),
     ];
+
+const tocHeadings = userConfig.features.toc ? extractToc(article.bodyMarkdown) : [];
+const readingTimeMinutes = userConfig.features.readingTime ? estimateReadingTime(article.bodyMarkdown) : undefined;
+const bodyHtml = renderMarkdown(article.bodyMarkdown, {
+  copyCodeButton: userConfig.features.copyCodeButton,
+  copyLabel: t(locale, "copyCode"),
+});
+const visibleRelated = related.slice(0, userConfig.features.relatedCount);
+const authorName = article.author ?? userConfig.defaultAuthor.name ?? site.name;
 ---
 <Base {locale} {metadata} switchTo={translations} {jsonLd}>
-  <article class="post">
-    <header class="post-header">
-      <Breadcrumbs label={t(locale, "breadcrumbs")} items={breadcrumbs} />
-      <h1>{title}</h1>
-      <p class="byline">{article.author ?? env.SITE_NAME}</p>
-      <p class="meta">
-        {publishedAt && <span>{t(locale, "publishedOn")} <time datetime={publishedAt}>{dateLabel(locale, publishedAt)}</time></span>}
-        {updatedAt !== publishedAt && <span>{t(locale, "updated")} <time datetime={updatedAt}>{dateLabel(locale, updatedAt)}</time></span>}
-      </p>
-    </header>
-    <div class="prose" set:html={renderMarkdown(article.bodyMarkdown)} />
-    <footer class="post-footer">
-      <TagList label={t(locale, "tags")} {tags} />
-      {(previous || next) && (
-        <nav class="post-nav" aria-label={t(locale, "postNavigation")}>
-          {previous && <a rel="prev" href={articlePath(locale, previous.slug)}>{t(locale, "previousPost")}: {previous.title}</a>}
-          {next && <a rel="next" href={articlePath(locale, next.slug)}>{t(locale, "nextPost")}: {next.title}</a>}
-        </nav>
-      )}
-      {related.length > 0 && (
-        <section class="related">
-          <h2>{t(locale, "relatedPosts")}</h2>
-          {related.map((article) => <PostCard {locale} {article} />)}
-        </section>
-      )}
-    </footer>
-  </article>
+  <ArticleLayout
+    {title}
+    {authorName}
+    authorBio={userConfig.defaultAuthor.bio}
+    authorUrl={userConfig.defaultAuthor.url}
+    authorSameAs={userConfig.defaultAuthor.sameAs}
+    authorBoxLabel={t(locale, "aboutAuthor")}
+    {publishedAt}
+    publishedLabel={publishedAt ? dateLabel(locale, publishedAt) : undefined}
+    publishedOnLabel={t(locale, "publishedOn")}
+    {updatedAt}
+    updatedLabel={dateLabel(locale, updatedAt)}
+    updatedPrefixLabel={t(locale, "updated")}
+    {readingTimeMinutes}
+    readingTimeLabel={readingTimeMinutes !== undefined ? `${readingTimeMinutes} ${t(locale, "minRead")}` : undefined}
+    coverUrl={userConfig.features.showCover && coverMedia ? coverMedia.url : null}
+    coverAlt={coverMedia?.alt ?? title}
+    coverWidth={coverMedia?.width ?? null}
+    coverHeight={coverMedia?.height ?? null}
+    breadcrumbsLabel={t(locale, "breadcrumbs")}
+    {breadcrumbs}
+    {tocHeadings}
+    tocLabel={t(locale, "toc")}
+    {bodyHtml}
+    tagsLabel={t(locale, "tags")}
+    {tags}
+    postNavLabel={t(locale, "postNavigation")}
+    previous={previous ? { href: articlePath(locale, previous.slug), label: `${t(locale, "previousPost")}: ${previous.title}` } : null}
+    next={next ? { href: articlePath(locale, next.slug), label: `${t(locale, "nextPost")}: ${next.title}` } : null}
+    relatedHeading={visibleRelated.length > 0 ? t(locale, "relatedPosts") : undefined}
+  >
+    {visibleRelated.length > 0 && (
+      <section class="related" slot="related">
+        {visibleRelated.map((item) => <PostCard {locale} article={item} />)}
+      </section>
+    )}
+  </ArticleLayout>
 </Base>

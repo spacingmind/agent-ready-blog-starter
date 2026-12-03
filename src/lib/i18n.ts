@@ -107,6 +107,11 @@ export const UI: Record<string, Record<string, string>> = {
     pagination: "Pagination",
     previousPage: "Previous page",
     nextPage: "Next page",
+    toc: "On this page",
+    minRead: "min read",
+    copyCode: "Copy",
+    toggleTheme: "Toggle dark mode",
+    aboutAuthor: "About the author",
   },
   vi: {
     blog: "Blog",
@@ -130,6 +135,11 @@ export const UI: Record<string, Record<string, string>> = {
     pagination: "Phân trang",
     previousPage: "Trang trước",
     nextPage: "Trang sau",
+    toc: "Mục lục",
+    minRead: "phút đọc",
+    copyCode: "Sao chép",
+    toggleTheme: "Chuyển chế độ sáng/tối",
+    aboutAuthor: "Về tác giả",
   },
 };
 

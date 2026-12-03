@@ -1,5 +1,7 @@
 ---
 import LanguageSwitcher from "./LanguageSwitcher.astro";
+import ThemeToggle from "./ThemeToggle.astro";
+
 export interface Props {
   siteName: string;
   locale: string;
@@ -8,11 +10,17 @@ export interface Props {
   blogLabel: string;
   languageLabel: string;
   alternates: { locale: string; label: string; href: string; current: boolean }[];
+  nav?: { label: string; href: string }[] | undefined;
+  toggleThemeLabel?: string | undefined;
 }
-const { siteName, locale, homeHref, blogLabel, languageLabel, alternates } = Astro.props;
+const { siteName, locale, homeHref, blogLabel, languageLabel, alternates, nav = [], toggleThemeLabel = "Toggle dark mode" } = Astro.props;
 ---
 <header class="site-header">
   <a class="site-name" href={homeHref}>{siteName}</a>
-  <nav class="site-nav" aria-label={blogLabel}><a href={homeHref}>{blogLabel}</a></nav>
+  <nav class="site-nav" aria-label={blogLabel}>
+    <a href={homeHref}>{blogLabel}</a>
+    {nav.map((item) => <a href={item.href}>{item.label}</a>)}
+  </nav>
   <LanguageSwitcher locale={locale} alternates={alternates} label={languageLabel} />
+  <ThemeToggle label={toggleThemeLabel} />
 </header>

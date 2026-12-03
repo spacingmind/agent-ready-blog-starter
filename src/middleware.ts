@@ -11,10 +11,11 @@ import {
 import { listPublished, resolveSlug } from "./lib/content/service";
 import { articlePath, blogPath } from "./lib/http";
 import { getSiteConfig, isLocale } from "./lib/i18n";
+import { THEME_INIT_CSP_HASH } from "./lib/theme-script";
 
 const contentSecurityPolicy = [
   "default-src 'self'", // Keep unlisted resource types on this origin.
-  "script-src 'self'", // Only same-origin static scripts (e.g. /webmcp.js); inline scripts are blocked.
+  `script-src 'self' ${THEME_INIT_CSP_HASH}`, // Only same-origin static scripts + hashed no-flash theme init.
   "img-src 'self' data: https:", // Permit local media, inline images, and HTTPS images in posts.
   "style-src 'self' 'unsafe-inline'", // Astro inlines small stylesheets in built HTML.
   "frame-ancestors 'none'", // Prevent other documents from framing the blog.
@@ -34,6 +35,7 @@ const STATIC_MACHINE_PREFIXES = new Set([
   "llms.txt",
   "llms-full.txt",
   "webmcp.js",
+  "ui.js",
   "images",
 ]);
 

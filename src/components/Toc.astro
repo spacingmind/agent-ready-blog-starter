@@ -1,0 +1,19 @@
+---
+export interface Props {
+  headings: { id: string; text: string; depth: 2 | 3 }[];
+  label: string;
+}
+const { headings, label } = Astro.props;
+---
+{headings.length > 0 && (
+  <nav class="toc" aria-label={label}>
+    <p class="toc-title">{label}</p>
+    <ol>
+      {headings.map((h) => (
+        <li class={h.depth === 3 ? "toc-depth-3" : undefined}>
+          <a href={`#${h.id}`}>{h.text}</a>
+        </li>
+      ))}
+    </ol>
+  </nav>
+)}

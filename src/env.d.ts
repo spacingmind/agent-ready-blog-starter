@@ -8,5 +8,8 @@ declare namespace Cloudflare {
     INDEXNOW_KEY?: string;
     AI_BOTS_POLICY?: string;
     CONTENT_SIGNAL?: string;
+    THEME?: string;
+    ACCENT_COLOR?: string;
+    HOME_LAYOUT?: string;
   }
 }

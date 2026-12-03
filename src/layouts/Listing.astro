@@ -4,6 +4,7 @@ import Pagination from "../components/Pagination.astro";
 import { blogPath, tagPath } from "../lib/http";
 import { getSiteConfig, t } from "../lib/i18n";
 import { buildHomeJsonLd } from "../lib/jsonld";
+import { resolveSiteConfig } from "../site.config";
 import Base from "./Base.astro";
 import PostCard from "./PostCard.astro";
 import type { loadListing } from "./listing";
@@ -17,6 +18,7 @@ interface Props {
 
 const { locale, page, tag, listing: { articles, hasNext } } = Astro.props;
 const site = getSiteConfig(env, Astro.url.origin);
+const userConfig = resolveSiteConfig(env);
 const pathFor = (language: string) => tag ? tagPath(language, tag) : blogPath(language, page);
 const previous = !tag && page > 1 ? blogPath(locale, page - 1) : undefined;
 const next = hasNext ? blogPath(locale, page + 1) : undefined;
@@ -34,10 +36,11 @@ const metadata = {
 };
 const switchTo = site.locales.map((locale) => ({ locale, href: pathFor(locale) }));
 const jsonLd = !tag && page === 1 ? buildHomeJsonLd(site, locale) : [];
+const layoutClass = `article-list article-list--${userConfig.homeLayout}`;
 ---
 <Base {locale} {metadata} {switchTo} {jsonLd}>
   <h1>{title}</h1>
-  <div class="article-list">
+  <div class={layoutClass} data-home-layout={userConfig.homeLayout}>
     {articles.map((article) => <PostCard {locale} {article} />)}
   </div>
   {articles.length === 0 && <p>{t(locale, "noPosts")}</p>}
