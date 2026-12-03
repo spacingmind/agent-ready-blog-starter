@@ -7,7 +7,7 @@ import { articlePath } from "../../../lib/http";
 import { getSiteConfig, isLocale } from "../../../lib/i18n";
 import { isValidSlug } from "../../../lib/slug";
 
-const site = getSiteConfig(env);
+const site = getSiteConfig(env, Astro.url.origin);
 const { locale: prefix, slug } = Astro.params;
 const locale = isLocale(site, prefix) ? prefix : site.defaultLocale;
 const now = new Date();

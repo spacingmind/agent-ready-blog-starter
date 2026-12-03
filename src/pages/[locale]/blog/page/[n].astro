@@ -6,7 +6,7 @@ import { loadListing } from "../../../../layouts/listing";
 import { getSiteConfig, isLocale } from "../../../../lib/i18n";
 import { blogPath } from "../../../../lib/http";
 
-const site = getSiteConfig(env);
+const site = getSiteConfig(env, Astro.url.origin);
 const prefix = Astro.params.locale;
 const locale = isLocale(site, prefix) ? prefix : site.defaultLocale;
 

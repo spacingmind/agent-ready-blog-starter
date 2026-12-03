@@ -18,7 +18,7 @@ export const GET: APIRoute = async ({ request, params }) => {
     if (!isPubliclyVisible(article) && !key.scopes.includes("read_drafts")) {
       throw new ApiError(403, "insufficient_scope", "Missing scope: read_drafts");
     }
-    const site = getSiteConfig(env);
+    const site = getSiteConfig(env, new URL(request.url).origin);
     const seoWarnings = lintArticleSeo(article, site.url);
     return jsonResponse({ article_id: article.id, seo_warnings: seoWarnings });
   } catch (err) {

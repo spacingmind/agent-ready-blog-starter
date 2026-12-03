@@ -9,7 +9,7 @@ tags: [welcome, agent-ready]
 author: The Editors
 ---
 
-Đây là bài viết đầu tiên của bạn. Nó được tặng kèm như một bài mẫu để bạn thấy nội dung được soạn, lưu trữ và hiển thị ra sao trước khi tự viết.
+Đây là bài viết đầu tiên của bạn. Bài này có sẵn làm mẫu để bạn xem nội dung được soạn, lưu và hiển thị thế nào trước khi tự viết.
 
 ## Điều gì làm một blog sẵn sàng cho agent?
 

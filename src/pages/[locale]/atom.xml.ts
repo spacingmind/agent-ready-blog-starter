@@ -4,8 +4,8 @@ import { buildAtomXml } from "../../lib/agent/discovery";
 import { listPublished } from "../../lib/content/service";
 import { getSiteConfig, isLocale } from "../../lib/i18n";
 
-export const GET: APIRoute = async ({ params }) => {
-  const site = getSiteConfig(env);
+export const GET: APIRoute = async ({ params, request }) => {
+  const site = getSiteConfig(env, new URL(request.url).origin);
   const locale = params.locale;
   if (!isLocale(site, locale)) {
     return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });

@@ -5,7 +5,7 @@ import { buildPublicMcpTools } from "../../lib/mcp/public-tools";
 import { getSiteConfig } from "../../lib/i18n";
 
 export const POST: APIRoute = async ({ request }) => {
-  const site = getSiteConfig(env);
+  const site = getSiteConfig(env, new URL(request.url).origin);
   const tools = buildPublicMcpTools(env.DB, site);
   return handleMcpJsonRpc(request, { name: site.name, version: "1.0.0" }, tools);
 };

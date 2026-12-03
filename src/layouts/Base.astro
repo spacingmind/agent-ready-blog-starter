@@ -16,7 +16,7 @@ interface Props {
 }
 
 const { locale, metadata, jsonLd = [] } = Astro.props;
-const site = getSiteConfig(env);
+const site = getSiteConfig(env, Astro.url.origin);
 const seo = buildSeo(site, locale, metadata);
 const switchTo = Astro.props.switchTo ?? site.locales.map((locale) => ({ locale, href: blogPath(locale) }));
 const alternates = switchTo.map(({ locale: language, href }) => ({

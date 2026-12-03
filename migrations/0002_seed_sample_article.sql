@@ -23,7 +23,7 @@ Read the [Cloudflare Workers docs](https://developers.cloudflare.com/workers/) f
 Use the Content API or CLI to update or remove this article; it is a normal published article, so the usual update and delete operations apply.
 ', 'The Editors', 0, 'published', '2026-12-01T09:00:00.000Z', 1, '5f0c7a1e9b3d4c28a6e1f07d93b2c845', '2026-12-01T09:00:00.000Z', '2026-12-01T09:00:00.000Z');
 INSERT INTO articles (id, translation_key, locale, slug, title, description, body_markdown, author, noindex, status, published_at, version, preview_token, created_at, updated_at)
-VALUES ('seed-vi-welcome', 'welcome-to-your-agent-ready-blog', 'vi', 'chao-mung-den-blog-san-sang-cho-agent', 'Chào mừng đến blog sẵn sàng cho agent', 'Bài viết chào mừng ngắn minh họa tiêu đề, hình ảnh, mã, liên kết và thẻ để bạn thấy cách nội dung hiển thị cho người và agent.', 'Đây là bài viết đầu tiên của bạn. Nó được tặng kèm như một bài mẫu để bạn thấy nội dung được soạn, lưu trữ và hiển thị ra sao trước khi tự viết.
+VALUES ('seed-vi-welcome', 'welcome-to-your-agent-ready-blog', 'vi', 'chao-mung-den-blog-san-sang-cho-agent', 'Chào mừng đến blog sẵn sàng cho agent', 'Bài viết chào mừng ngắn minh họa tiêu đề, hình ảnh, mã, liên kết và thẻ để bạn thấy cách nội dung hiển thị cho người và agent.', 'Đây là bài viết đầu tiên của bạn. Bài này có sẵn làm mẫu để bạn xem nội dung được soạn, lưu và hiển thị thế nào trước khi tự viết.
 
 ## Điều gì làm một blog sẵn sàng cho agent?
 

@@ -16,7 +16,7 @@ interface Props {
 }
 
 const { locale, page, tag, listing: { articles, hasNext } } = Astro.props;
-const site = getSiteConfig(env);
+const site = getSiteConfig(env, Astro.url.origin);
 const pathFor = (language: string) => tag ? tagPath(language, tag) : blogPath(language, page);
 const previous = !tag && page > 1 ? blogPath(locale, page - 1) : undefined;
 const next = hasNext ? blogPath(locale, page + 1) : undefined;

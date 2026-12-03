@@ -8,7 +8,7 @@ import { getSiteConfig } from "../../../lib/i18n";
 export const GET: APIRoute = async ({ request }) => {
   try {
     const key = await authenticateRequest(env.DB, env, request);
-    const site = getSiteConfig(env);
+    const site = getSiteConfig(env, new URL(request.url).origin);
     return jsonResponse({
       name: site.name,
       url: site.url,
