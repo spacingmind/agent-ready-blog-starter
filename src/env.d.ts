@@ -5,5 +5,8 @@ declare namespace Cloudflare {
     PUBLISH_API_KEY?: string;
     MEDIA_GC_TTL_DAYS?: string;
     API_RATE_LIMIT_PER_MIN?: string;
+    INDEXNOW_KEY?: string;
+    AI_BOTS_POLICY?: string;
+    CONTENT_SIGNAL?: string;
   }
 }

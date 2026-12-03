@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
+import { onArticleMutated } from "../../../../lib/agent/hooks";
 import { mapCreateArticleBody, rateLimitFromEnv } from "../../../../lib/api/article-input";
 import { ApiError, apiErrorResponse } from "../../../../lib/api/errors";
 import { articleEtag, checkWriteRateLimit, jsonResponse, parseJsonBody, serializeArticle } from "../../../../lib/api/http";
@@ -69,6 +70,9 @@ export const POST: APIRoute = async ({ request }) => {
       locales: site.locales,
       siteUrl: site.url,
     });
+    if (article.status === "published") {
+      await onArticleMutated(env, site, { locale: article.locale, slug: article.slug, pingSearchEngines: true });
+    }
     return jsonResponse(
       { ...serializeArticle(article, site.url), seo_warnings: seoWarnings },
       { status: 201, headers: { ETag: articleEtag(article.version) } },

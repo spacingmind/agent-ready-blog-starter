@@ -32,7 +32,7 @@ describe("mcp", () => {
     const card = buildMcpServerCard(site) as any;
     expect(card.protocolVersion).toBe("2025-03-26");
     expect(card.transport.type).toBe("streamable-http");
-    expect(card.transport.url).toBe("/mcp");
+    expect(card.transport.url).toBe("https://example.com/mcp");
     expect(card.authentication.required).toBe(false);
     expect(card.capabilities.tools).toEqual({});
     expect(card.tools).toHaveLength(3);

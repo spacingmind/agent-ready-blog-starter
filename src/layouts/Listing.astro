@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import Pagination from "../components/Pagination.astro";
 import { blogPath, tagPath } from "../lib/http";
 import { getSiteConfig, t } from "../lib/i18n";
+import { buildHomeJsonLd } from "../lib/jsonld";
 import Base from "./Base.astro";
 import PostCard from "./PostCard.astro";
 import type { loadListing } from "./listing";
@@ -32,8 +33,9 @@ const metadata = {
   robots: tag && articles.length < 2 ? "noindex" : undefined,
 };
 const switchTo = site.locales.map((locale) => ({ locale, href: pathFor(locale) }));
+const jsonLd = !tag && page === 1 ? buildHomeJsonLd(site, locale) : [];
 ---
-<Base {locale} {metadata} {switchTo}>
+<Base {locale} {metadata} {switchTo} {jsonLd}>
   <h1>{title}</h1>
   <div class="article-list">
     {articles.map((article) => <PostCard {locale} {article} />)}

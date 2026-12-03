@@ -4,6 +4,7 @@ import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import { blogPath } from "../lib/http";
 import { getSiteConfig, localeLabel, t } from "../lib/i18n";
+import { serializeJsonLd } from "../lib/jsonld";
 import { buildSeo, type Alternate, type PageMetadata } from "../lib/seo";
 import "../styles/global.css";
 
@@ -11,9 +12,10 @@ interface Props {
   locale: string;
   metadata: PageMetadata;
   switchTo?: Alternate[] | undefined;
+  jsonLd?: unknown[] | undefined;
 }
 
-const { locale, metadata } = Astro.props;
+const { locale, metadata, jsonLd = [] } = Astro.props;
 const site = getSiteConfig(env);
 const seo = buildSeo(site, locale, metadata);
 const switchTo = Astro.props.switchTo ?? site.locales.map((locale) => ({ locale, href: blogPath(locale) }));
@@ -34,13 +36,20 @@ if (seo.robots) Astro.response.headers.set("X-Robots-Tag", seo.robots);
     {seo.description !== undefined && <meta name="description" content={seo.description} />}
     {seo.canonical && <link rel="canonical" href={seo.canonical} />}
     {seo.alternates.map(({ locale, href }) => <link rel="alternate" hreflang={locale} href={href} />)}
+    <link rel="alternate" type="application/rss+xml" title={`${site.name} (${locale}) RSS`} href={`${site.url}/${locale}/rss.xml`} />
+    <link rel="alternate" type="application/atom+xml" title={`${site.name} (${locale}) Atom`} href={`${site.url}/${locale}/atom.xml`} />
     {seo.robots && <meta name="robots" content={seo.robots} />}
     {seo.previous && <link rel="prev" href={seo.previous} />}
     {seo.next && <link rel="next" href={seo.next} />}
     {seo.openGraph.map(({ property, content }) => content != null && <meta property={property} content={content} />)}
     {seo.twitterCard && <meta name="twitter:card" content={seo.twitterCard} />}
+    {seo.twitterTitle && <meta name="twitter:title" content={seo.twitterTitle} />}
+    {seo.twitterDescription && <meta name="twitter:description" content={seo.twitterDescription} />}
+    {seo.twitterImage && <meta name="twitter:image" content={seo.twitterImage} />}
     {env.GOOGLE_SITE_VERIFICATION && <meta name="google-site-verification" content={env.GOOGLE_SITE_VERIFICATION} />}
     {env.BING_SITE_VERIFICATION && <meta name="msvalidate.01" content={env.BING_SITE_VERIFICATION} />}
+    {jsonLd.map((doc) => <script type="application/ld+json" set:html={serializeJsonLd(doc)} />)}
+    <script src="/webmcp.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">{t(locale, "skipToContent")}</a>
