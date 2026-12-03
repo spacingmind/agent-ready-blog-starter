@@ -14,6 +14,32 @@ describe("negotiateLocale", () => {
   });
 });
 
+describe("getSiteConfig request origin fallback", () => {
+  it("falls back to requestOrigin when SITE_URL is placeholder", () => {
+    const cfg = getSiteConfig(
+      { SITE_NAME: "Blog", SITE_URL: "https://example.com", LOCALES: "en,vi", DEFAULT_LOCALE: "en" },
+      "https://my-blog.workers.dev",
+    );
+    expect(cfg.url).toBe("https://my-blog.workers.dev");
+  });
+
+  it("falls back to requestOrigin when SITE_URL is empty", () => {
+    const cfg = getSiteConfig(
+      { SITE_NAME: "Blog", SITE_URL: "", LOCALES: "en,vi", DEFAULT_LOCALE: "en" },
+      "https://my-blog.workers.dev/",
+    );
+    expect(cfg.url).toBe("https://my-blog.workers.dev");
+  });
+
+  it("prefers explicit SITE_URL over requestOrigin", () => {
+    const cfg = getSiteConfig(
+      { SITE_NAME: "Blog", SITE_URL: "https://blog.custom.com", LOCALES: "en,vi", DEFAULT_LOCALE: "en" },
+      "https://my-blog.workers.dev",
+    );
+    expect(cfg.url).toBe("https://blog.custom.com");
+  });
+});
+
 describe("title_max_60_chars", () => {
   it("never exceeds 60 UTF-16 units and does not split combining marks", () => {
     const long = "Tie\u0302\u0301ng Viet ".repeat(20);

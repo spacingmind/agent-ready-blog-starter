@@ -17,8 +17,8 @@ async function allPublishedByLocale(db: D1Database, locale: string, now: Date): 
   return items;
 }
 
-export const GET: APIRoute = async () => {
-  const site = getSiteConfig(env);
+export const GET: APIRoute = async ({ request }) => {
+  const site = getSiteConfig(env, new URL(request.url).origin);
   const now = new Date();
   const byLocale: Record<string, Article[]> = {};
   for (const locale of site.locales) {

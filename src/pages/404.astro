@@ -5,6 +5,6 @@ import { localeFromPath } from "../lib/http";
 import { getSiteConfig } from "../lib/i18n";
 
 Astro.response.status = 404;
-const locale = localeFromPath(getSiteConfig(env), Astro.originPathname);
+const locale = localeFromPath(getSiteConfig(env, Astro.url.origin), Astro.originPathname);
 ---
 <ErrorPage {locale} status={404} />

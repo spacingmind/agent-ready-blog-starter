@@ -12,7 +12,7 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const key = await authenticateRequest(env.DB, env, request);
     checkWriteRateLimit(key.id, rateLimitFromEnv(env.API_RATE_LIMIT_PER_MIN));
-    const site = getSiteConfig(env);
+    const site = getSiteConfig(env, new URL(request.url).origin);
     const tools = buildAdminMcpTools({ db: env.DB, bucket: env.MEDIA, site, key });
     return handleMcpJsonRpc(request, { name: site.name, version: "1.0.0" }, tools);
   } catch (err) {

@@ -23,7 +23,7 @@ interface Props {
 
 const { article, translations, previous, next, related = [], preview } = Astro.props;
 const { locale, slug, title, publishedAt, updatedAt } = article;
-const site = getSiteConfig(env);
+const site = getSiteConfig(env, Astro.url.origin);
 
 const imageMediaId = article.ogImageMediaId ?? article.coverMediaId;
 const mediaRecord = imageMediaId ? await getMediaById(env.DB, imageMediaId) : null;

@@ -23,7 +23,7 @@ export const POST: APIRoute = async ({ request, params }) => {
     if (!id) throw new ApiError(400, "bad_request", "Missing article id");
     const body = await parseOptionalJsonBody<{ version?: unknown }>(request);
     const expectedVersion = parseExpectedVersion(request, body.version);
-    const site = getSiteConfig(env);
+    const site = getSiteConfig(env, new URL(request.url).origin);
     const article = await unpublishArticle(env.DB, id, {
       ...(expectedVersion !== undefined ? { expectedVersion } : {}),
     });

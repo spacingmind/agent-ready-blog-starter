@@ -24,6 +24,7 @@ const contentSecurityPolicy = [
 
 const STATIC_MACHINE_PREFIXES = new Set([
   "api",
+  "content",
   "media",
   "mcp",
   ".well-known",
@@ -45,7 +46,7 @@ function applySecurityHeaders(headers: Headers): void {
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { url, request } = context;
-  const site = getSiteConfig(env);
+  const site = getSiteConfig(env, url.origin);
   const method = request.method;
 
   // Serve optional IndexNow verification key file at /{INDEXNOW_KEY}.txt

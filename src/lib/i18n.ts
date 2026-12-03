@@ -7,18 +7,40 @@ export interface SiteConfig {
 
 interface SiteEnv {
   SITE_NAME: string;
-  SITE_URL: string;
+  SITE_URL?: string;
   LOCALES: string;
   DEFAULT_LOCALE: string;
 }
 
 /** Reads the site config from Worker vars. Trailing slashes are stripped from the URL. */
-export function getSiteConfig(env: SiteEnv): SiteConfig {
+export function getSiteConfig(env: SiteEnv, requestOrigin?: string): SiteConfig {
   const locales = env.LOCALES.split(",")
     .map((l) => l.trim())
     .filter(Boolean);
   const defaultLocale = locales.includes(env.DEFAULT_LOCALE) ? env.DEFAULT_LOCALE : (locales[0] ?? "en");
-  return { name: env.SITE_NAME, url: env.SITE_URL.replace(/\/+$/, ""), locales, defaultLocale };
+
+  const raw = env.SITE_URL?.trim();
+  const normalized = raw ? raw.replace(/\/+$/, "") : "";
+  const lower = normalized.toLowerCase();
+  const isPlaceholder =
+    normalized === "" || lower === "https://example.com" || lower === "http://example.com";
+
+  let url = "https://example.com";
+  if (!isPlaceholder && raw) {
+    url = normalized;
+  } else if (requestOrigin) {
+    try {
+      const u = new URL(requestOrigin);
+      if (u.protocol === "http:" || u.protocol === "https:") {
+        url = requestOrigin.trim().replace(/\/+$/, "");
+      }
+    } catch {
+      // keep fallback
+    }
+  }
+  if (!url) url = "https://example.com";
+
+  return { name: env.SITE_NAME, url, locales, defaultLocale };
 }
 
 export function isLocale(site: SiteConfig, value: string | undefined): value is string {

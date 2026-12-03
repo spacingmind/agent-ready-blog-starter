@@ -11,4 +11,4 @@ if (!article) Astro.response.status = 404;
 ---
 {article
   ? <Post {article} preview />
-  : <ErrorPage locale={getSiteConfig(env).defaultLocale} status={404} preview />}
+  : <ErrorPage locale={getSiteConfig(env, Astro.url.origin).defaultLocale} status={404} preview />}
