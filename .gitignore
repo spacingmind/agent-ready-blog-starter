@@ -2,6 +2,7 @@ node_modules/
 dist/
 .astro/
 .wrangler/
+.lighthouseci/
 .dev.vars
 .env
 worker-configuration.d.ts

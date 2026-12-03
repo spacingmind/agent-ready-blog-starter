@@ -26,3 +26,5 @@ jobs:
         run: bun run build
       - name: Tests
         run: bun run test
+      - name: Lighthouse CI
+        run: bun run lighthouse
