@@ -33,6 +33,7 @@ describe("renderMarkdown", () => {
   });
 
   it("excerpt strips markdown", () => {
-    expect(excerptFromMarkdown("## H\n\nHello **world** [link](/x).", 160)).toBe("H Hello world link.");
+    expect(excerptFromMarkdown("## H\n\nHello **world** [link](/x).\n\nSecond paragraph.", 160)).toBe("Hello world link.");
+    expect(excerptFromMarkdown("## Only a heading", 160)).toBe("Only a heading");
   });
 });

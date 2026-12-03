@@ -91,9 +91,11 @@ export function renderMarkdown(markdown: string): string {
   return sanitize(html);
 }
 
-/** Plain-text excerpt (first paragraph, markdown stripped), at most `max` chars. */
+/** Plain-text excerpt: the first paragraph (markdown stripped), at most `max` chars. */
 export function excerptFromMarkdown(markdown: string, max = 160): string {
-  const text = decodeEntities(stripTags(marked.parse(markdown, { async: false })))
+  const html = marked.parse(markdown, { async: false });
+  const firstParagraph = /<p>([\s\S]*?)<\/p>/.exec(html)?.[1];
+  const text = decodeEntities(stripTags(firstParagraph ?? html))
     .replace(/\s+/g, " ")
     .trim();
   if (text.length <= max) return text;
