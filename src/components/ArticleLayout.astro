@@ -1,0 +1,131 @@
+---
+import Breadcrumbs from "./Breadcrumbs.astro";
+import TagList from "./TagList.astro";
+import Toc from "./Toc.astro";
+import AuthorBox from "./AuthorBox.astro";
+
+export interface Props {
+  title: string;
+  authorName: string;
+  authorBio?: string | undefined;
+  authorUrl?: string | undefined;
+  authorSameAs?: string[] | undefined;
+  authorBoxLabel: string;
+  publishedAt?: string | null | undefined;
+  publishedLabel?: string | undefined;
+  publishedOnLabel: string;
+  updatedAt?: string | undefined;
+  updatedLabel?: string | undefined;
+  updatedPrefixLabel: string;
+  readingTimeMinutes?: number | undefined;
+  readingTimeLabel?: string | undefined;
+  coverUrl?: string | null | undefined;
+  coverAlt?: string | undefined;
+  coverWidth?: number | null | undefined;
+  coverHeight?: number | null | undefined;
+  breadcrumbsLabel: string;
+  breadcrumbs: { name: string; href?: string }[];
+  tocHeadings?: { id: string; text: string; depth: 2 | 3 }[] | undefined;
+  tocLabel?: string | undefined;
+  bodyHtml: string;
+  tagsLabel: string;
+  tags: { tag: string; href: string }[];
+  postNavLabel: string;
+  previous?: { href: string; label: string } | null | undefined;
+  next?: { href: string; label: string } | null | undefined;
+  relatedHeading?: string | undefined;
+}
+
+const {
+  title,
+  authorName,
+  authorBio,
+  authorUrl,
+  authorSameAs,
+  authorBoxLabel,
+  publishedAt,
+  publishedLabel,
+  publishedOnLabel,
+  updatedAt,
+  updatedLabel,
+  updatedPrefixLabel,
+  readingTimeMinutes,
+  readingTimeLabel,
+  coverUrl,
+  coverAlt,
+  coverWidth,
+  coverHeight,
+  breadcrumbsLabel,
+  breadcrumbs,
+  tocHeadings,
+  tocLabel,
+  bodyHtml,
+  tagsLabel,
+  tags,
+  postNavLabel,
+  previous,
+  next,
+  relatedHeading,
+} = Astro.props;
+
+const hasToc = !!tocHeadings && tocHeadings.length > 0;
+---
+<div class={`post-shell${hasToc ? " post-shell--with-toc" : ""}`}>
+  <article class="post">
+    <Breadcrumbs label={breadcrumbsLabel} items={breadcrumbs} />
+    <h1>{title}</h1>
+    <p class="byline">{authorName}</p>
+    <p class="meta">
+      {publishedAt && (
+        <span>
+          {publishedOnLabel}{" "}
+          <time datetime={publishedAt}>{publishedLabel ?? publishedAt}</time>
+        </span>
+      )}
+      {updatedAt && updatedAt !== publishedAt && (
+        <span>
+          {updatedPrefixLabel ?? updatedLabel}{" "}
+          <time datetime={updatedAt}>{updatedLabel ?? updatedAt}</time>
+        </span>
+      )}
+      {readingTimeMinutes !== undefined && readingTimeMinutes !== null && (
+        <span>{readingTimeLabel ?? `${readingTimeMinutes} min read`}</span>
+      )}
+    </p>
+    {coverUrl && (
+      <figure class="post-cover">
+        <img
+          src={coverUrl}
+          alt={coverAlt ?? ""}
+          loading="eager"
+          fetchpriority="high"
+          decoding="async"
+          width={coverWidth ?? undefined}
+          height={coverHeight ?? undefined}
+        />
+      </figure>
+    )}
+    <div class="prose" set:html={bodyHtml} />
+    <AuthorBox
+      label={authorBoxLabel}
+      name={authorName}
+      bio={authorBio}
+      url={authorUrl}
+      sameAs={authorSameAs}
+    />
+    <TagList label={tagsLabel} tags={tags} />
+    {(previous || next) && (
+      <nav class="post-nav" aria-label={postNavLabel}>
+        {previous && <a rel="prev" href={previous.href}>{previous.label}</a>}
+        {next && <a rel="next" href={next.href}>{next.label}</a>}
+      </nav>
+    )}
+    {relatedHeading && <h2>{relatedHeading}</h2>}
+    <slot name="related" />
+  </article>
+  {hasToc && (
+    <aside class="post-toc">
+      <Toc headings={tocHeadings!} label={tocLabel ?? ""} />
+    </aside>
+  )}
+</div>

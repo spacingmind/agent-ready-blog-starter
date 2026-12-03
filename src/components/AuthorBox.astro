@@ -1,0 +1,23 @@
+---
+export interface Props {
+  name: string;
+  bio?: string | undefined;
+  url?: string | undefined;
+  sameAs?: string[] | undefined;
+  label: string;
+}
+const { name, bio, url, sameAs, label } = Astro.props;
+---
+<section class="author-box" aria-label={label}>
+  <p class="author-name">
+    {url ? <a href={url}>{name}</a> : name}
+  </p>
+  {bio && <p class="author-bio">{bio}</p>}
+  {sameAs && sameAs.length > 0 && (
+    <ul class="author-sameas">
+      {sameAs.map((link) => (
+        <li><a href={link} rel="noopener me" target="_blank">{link}</a></li>
+      ))}
+    </ul>
+  )}
+</section>
