@@ -25,12 +25,16 @@ export function lintArticleSeo(article: Input, siteUrl?: string): SeoWarning[] {
     if (!article.slug.includes(slugify(fk))) warnings.push({ code: "focus_keyword_missing_slug", message: "Focus keyword missing from slug" });
     // first non-heading non-empty paragraph
     let firstPara = "";
+    let inFence = false;
+    let collecting = false;
     for (const line of body.split("\n")) {
       const t = line.trim();
-      if (!t || t.startsWith("#")) continue;
-      // skip code fences
-      firstPara = t ?? "";
-      break;
+      if (t.startsWith("```")) { inFence = !inFence; continue; }
+      if (inFence) continue;
+      if (!t) { if (collecting) break; continue; }
+      if (t.startsWith("#")) continue;
+      if (!collecting) collecting = true;
+      firstPara += (firstPara ? " " : "") + t;
     }
     if (!firstPara.toLowerCase().includes(lower)) warnings.push({ code: "focus_keyword_missing_first_paragraph", message: "Focus keyword missing from first paragraph" });
     const hasH2 = body.split("\n").some((l) => l.startsWith("## ") && l.toLowerCase().includes(lower));
@@ -38,7 +42,7 @@ export function lintArticleSeo(article: Input, siteUrl?: string): SeoWarning[] {
   }
 
   // internal link
-  const linkRe = /\[[^\]]*\]\(([^)]+)\)/g;
+  const linkRe = /(?<!\!)\[[^\]]*\]\(([^)]+)\)/g;
   let hasInternal = false;
   let m;
   while ((m = linkRe.exec(body)) !== null) {
