@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { excerptFromMarkdown, renderMarkdown } from "../src/lib/markdown";
+import { estimateReadingTime, extractToc, excerptFromMarkdown, renderMarkdown } from "../src/lib/markdown";
 
 describe("renderMarkdown", () => {
   it("markdown_sanitized_script_stripped", () => {
@@ -11,7 +11,7 @@ describe("renderMarkdown", () => {
     expect(html).not.toMatch(/<img[^>]*onerror/i);
     expect(html).not.toMatch(/href="javascript:/i);
     expect(html).not.toMatch(/src="data:/i);
-    expect(html).toContain("<h2>Hi</h2>");
+    expect(html).toContain('<h2 id="hi">Hi</h2>');
   });
 
   it("demotes body H1 to H2 (single_h1_rule)", () => {
@@ -57,5 +57,51 @@ describe("renderMarkdown", () => {
     const html = renderMarkdown("[x](< https://evil.example>)");
     expect(html).toContain('rel="noopener"');
     expect(html).toContain('target="_blank"');
+  });
+});
+
+describe("extractToc", () => {
+  it("toc_from_h2_h3", () => {
+    const md = "# H1\n\n## First\n\n### Sub\n\n## First\n\n```\n## ignored\n```\n";
+    const toc = extractToc(md);
+    expect(toc).toEqual([
+      { id: "first", text: "First", depth: 2 },
+      { id: "sub", text: "Sub", depth: 3 },
+      { id: "first-2", text: "First", depth: 2 },
+    ]);
+    const html = renderMarkdown(md);
+    expect(html).toContain('<h2 id="first">');
+    expect(html).toContain('<h3 id="sub">');
+  });
+});
+
+describe("estimateReadingTime", () => {
+  it("short post is 1 min", () => {
+    expect(estimateReadingTime("Hello world")).toBe(1);
+  });
+  it("about 500 words is 3 min", () => {
+    const words = Array(500).fill("word").join(" ");
+    expect(estimateReadingTime(words)).toBe(3);
+  });
+});
+
+describe("copy code button", () => {
+  it("copy_code_button_present", () => {
+    const html = renderMarkdown("```ts\nconst a = 1;\n```");
+    expect(html).toContain('class="code-block"');
+    expect(html).toContain('class="copy-code-btn"');
+    expect(html).toContain("data-copy-code");
+    expect(html).toMatch(/<span class="tok-/);
+    const html2 = renderMarkdown("```ts\nconst a = 1;\n```", { copyCodeButton: false });
+    expect(html2).not.toContain("copy-code-btn");
+  });
+});
+
+describe("xss defense", () => {
+  it("strips script/button/span evil", () => {
+    const html = renderMarkdown('## Hi\n\n<script>alert(1)</script>\n\n<button onclick="alert(1)">x</button>\n\n<span class="evil">y</span>');
+    expect(html).not.toMatch(/<script/i);
+    expect(html).not.toMatch(/<button/i);
+    expect(html).not.toContain('class="evil"');
   });
 });
