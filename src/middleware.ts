@@ -26,7 +26,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const prefix = parts[1]?.toLowerCase();
   const preview = prefix === "preview";
   const locale = isLocale(site, prefix) ? prefix : undefined;
-  const publicBlog = parts[2]?.toLowerCase() === "blog" &&
+  const publicBlog = locale !== undefined && parts[2]?.toLowerCase() === "blog" &&
     (parts.length <= 4 || (parts.length === 5 && /^(page|tag)$/i.test(parts[3] ?? "")));
   const machineRoute = prefix === "api" || prefix === "media";
   const pageRoute = !machineRoute && (!!locale || publicBlog || preview || prefix === "blog" || prefix === "404" || !prefix);
@@ -56,7 +56,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const headers = response.headers;
   if (headers.get("Content-Type")?.startsWith("text/html")) {
     headers.set("Content-Security-Policy", contentSecurityPolicy);
-    if (locale) cookies.set("locale", locale, { path: "/", maxAge: 31_536_000, sameSite: "lax" });
+    // Only when it changes, and never on errors: keeps cacheable pages free of Set-Cookie.
+    if (locale && response.ok && cookies.get("locale")?.value !== locale) {
+      cookies.set("locale", locale, { path: "/", maxAge: 31_536_000, sameSite: "lax", httpOnly: true, secure: url.protocol === "https:" });
+    }
   }
   if (preview) {
     headers.set("X-Robots-Tag", "noindex, nofollow");

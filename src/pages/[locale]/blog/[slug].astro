@@ -30,7 +30,7 @@ if (result.kind === "article") {
     getAdjacent(env.DB, article, now),
     listRelated(env.DB, article, 3, now),
   ]);
-  const translations = versions.map(({ locale, slug }) => ({ locale, href: articlePath(locale, slug) }));
+  const translations = versions.filter((v) => isLocale(site, v.locale)).map(({ locale, slug }) => ({ locale, href: articlePath(locale, slug) }));
   post = { article, translations, ...adjacent, related };
 }
 

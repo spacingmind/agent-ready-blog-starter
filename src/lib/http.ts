@@ -20,8 +20,8 @@ export function localeFromPath(site: SiteConfig, path: string): string {
   return isLocale(site, prefix) ? prefix : site.defaultLocale;
 }
 
-export function articleExcerpt(article: Pick<Article, "seoDescription" | "bodyMarkdown">): string {
-  return article.seoDescription ?? excerptFromMarkdown(article.bodyMarkdown, 160);
+export function articleExcerpt(article: Pick<Article, "seoDescription" | "description" | "bodyMarkdown">): string {
+  return article.seoDescription || article.description || excerptFromMarkdown(article.bodyMarkdown, 160);
 }
 
 export function dateLabel(locale: string, date: string): string {

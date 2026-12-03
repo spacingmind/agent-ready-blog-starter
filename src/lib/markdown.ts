@@ -17,7 +17,7 @@ const { FilterXSS, escapeAttrValue } = xss as unknown as typeof import("xss");
 const REL_HINTS = new Set(["nofollow", "sponsored", "ugc"]);
 
 function isExternal(href: string): boolean {
-  return /^https?:\/\//i.test(href) || href.startsWith("//");
+  return /^https?:\/\//i.test(href);
 }
 
 const marked = new Marked({
@@ -32,7 +32,8 @@ const marked = new Marked({
       const level = Math.min(Math.max(depth, 2), 6);
       return `<h${level}>${this.parser.parseInline(tokens)}</h${level}>\n`;
     },
-    link({ href, title, tokens }: Tokens.Link) {
+    link({ href: rawHref, title, tokens }: Tokens.Link) {
+      const href = rawHref.trim();
       const text = this.parser.parseInline(tokens);
       const hints = (title ?? "")
         .split(/\s+/)
@@ -72,7 +73,12 @@ const filter = new FilterXSS({
   safeAttrValue(tag: string, name: string, value: string) {
     if (name === "href" || name === "src") {
       const v = value.trim();
-      const ok = tag === "img" ? /^(https?:\/\/|\/(?!\/)|\.{0,2}\/|#)/i : /^(https?:\/\/|mailto:|\/(?!\/)|\.{0,2}\/|#)/i;
+      // Allowed: absolute http(s), mailto (links only), root-relative (but not protocol-relative
+      // "//host" or "/\host", which browsers treat as another origin), ./ ../ and #fragment.
+      const ok =
+        tag === "img"
+          ? /^(https?:\/\/|\/(?![/\\])|\.{1,2}\/|#)/i
+          : /^(https?:\/\/|mailto:|\/(?![/\\])|\.{1,2}\/|#)/i;
       return ok.test(v) ? escapeAttrValue(v) : "";
     }
     if (name === "target") return value === "_blank" ? "_blank" : "";

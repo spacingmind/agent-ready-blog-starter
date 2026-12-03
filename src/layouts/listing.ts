@@ -6,7 +6,7 @@ export async function loadListing(db: D1Database, locale: string, page: number, 
   const offset = (page - 1) * pageSize;
   if (page < 1 || !Number.isSafeInteger(offset) || tag === "") return null;
   if (tag !== undefined) {
-    const articles = await listPublished(db, { locale, tag, limit: pageSize });
+    const articles = await listPublished(db, { locale, tag, limit: 100 });
     return articles.length ? { articles, hasNext: false } : null;
   }
 

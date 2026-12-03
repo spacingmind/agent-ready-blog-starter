@@ -45,8 +45,9 @@ export function negotiateLocale(site: SiteConfig, acceptLanguage: string | null)
     .split(",")
     .map((part) => {
       const [tag = "", ...params] = part.trim().split(";");
-      const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
-      return { tag: tag.toLowerCase(), q: q ? Number.parseFloat(q.slice(2)) : 1 };
+      const q = params.map((p) => p.trim()).find((p) => /^q=/i.test(p));
+      const weight = q ? Number.parseFloat(q.slice(2)) : 1;
+      return { tag: tag.trim().toLowerCase(), q: Number.isNaN(weight) ? 0 : weight };
     })
     .filter((x) => x.tag && x.q > 0)
     .sort((a, b) => b.q - a.q);

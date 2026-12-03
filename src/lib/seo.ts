@@ -18,17 +18,30 @@ export interface PageMetadata {
   article?: Article;
 }
 
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** Truncates to at most `limit` UTF-16 units on a grapheme boundary, ending with an ellipsis. */
 function truncate(text: string, limit: number): string {
-  if (text.length <= limit) return text;
-  const cut = text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd();
-  return limit > 0 ? `${cut}…` : "";
+  const normalized = text.normalize("NFC");
+  if (normalized.length <= limit) return normalized;
+  if (limit < 2) return "";
+  let out = "";
+  for (const { segment } of segmenter.segment(normalized)) {
+    if (out.length + segment.length > limit - 1) break;
+    out += segment;
+  }
+  return `${out.trimEnd()}…`;
 }
+
+/** Smallest title budget worth showing before the site-name suffix; below it the suffix is dropped. */
+const MIN_TITLE_BUDGET = 15;
 
 export function buildSeo(site: SiteConfig, locale: string, page: PageMetadata) {
   const absolute = (path: string) => new URL(path, site.url).href;
   const siteTitle = truncate(site.name, 60);
   const suffix = ` · ${siteTitle}`;
-  const title = suffix.length < 60 ? `${truncate(page.title, 60 - suffix.length)}${suffix}` : siteTitle;
+  const budget = 60 - suffix.length;
+  const title = budget >= MIN_TITLE_BUDGET ? `${truncate(page.title, budget)}${suffix}` : truncate(page.title, 60);
   const canonical = page.path ? absolute(page.path) : undefined;
   const translations = page.translations ?? [];
   const defaultVersion = translations.find((version) => version.locale === site.defaultLocale) ?? translations[0];

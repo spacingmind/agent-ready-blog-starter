@@ -36,4 +36,26 @@ describe("renderMarkdown", () => {
     expect(excerptFromMarkdown("## H\n\nHello **world** [link](/x).\n\nSecond paragraph.", 160)).toBe("Hello world link.");
     expect(excerptFromMarkdown("## Only a heading", 160)).toBe("Only a heading");
   });
+
+  it("blocks protocol-relative, backslash and entity-encoded scheme URLs", () => {
+    const html = renderMarkdown(
+      [
+        "[a](//evil.com/x)",
+        "![b](//evil.com/t.png)",
+        "[c](/\\evil.com/x)",
+        "[d](&#106;avascript:alert(1))",
+        "[e](<&#x09;javascript:alert(1)>)",
+      ].join("\n\n"),
+    );
+    expect(html).not.toMatch(/href="\/\//);
+    expect(html).not.toMatch(/src="\/\//);
+    expect(html).not.toMatch(/href="\/\\/);
+    expect(html).not.toMatch(/javascript:/i);
+  });
+
+  it("trims link targets so external detection and sanitizing agree", () => {
+    const html = renderMarkdown("[x](< https://evil.example>)");
+    expect(html).toContain('rel="noopener"');
+    expect(html).toContain('target="_blank"');
+  });
 });

@@ -16,3 +16,11 @@ describe("slugify", () => {
     expect(slugify("!!!")).toBe("");
   });
 });
+
+describe("reserved slugs", () => {
+  it("rejects slugs that collide with /page/{n} and /tag/{tag} routes", () => {
+    expect(isValidSlug("page")).toBe(false);
+    expect(isValidSlug("tag")).toBe(false);
+    expect(isValidSlug("pages")).toBe(true);
+  });
+});

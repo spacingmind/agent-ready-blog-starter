@@ -158,7 +158,7 @@ it("root_redirects_by_accept_language_and_cookie", async () => {
   await expectRedirect("/", 302, "/vi/blog", { headers: { "Accept-Language": "vi", Cookie: "locale=es" } });
   await expectRedirect("/", 302, "/en/blog");
   const vi = await request("/vi/blog");
-  expect(vi.headers.get("Set-Cookie")).toMatch(/locale=vi; Max-Age=31536000; Path=\/; SameSite=Lax/i);
+  expect(vi.headers.get("Set-Cookie")).toMatch(/locale=vi; Max-Age=31536000; Path=\/; (HttpOnly; Secure; )?SameSite=Lax/i);
 });
 
 it("trailing_slash_and_uppercase_redirect", async () => {
@@ -257,4 +257,35 @@ it("malformed_percent_encoding_is_4xx_and_listings_have_descriptions", async () 
   expect([400, 404]).toContain((await request("/en/blog/tag/%E0%A4%A")).status);
   const html = await (await request("/en/blog")).text();
   expect(html).toMatch(/<meta name="description" content="[^"]+"/);
+});
+
+it("draft_scheduled_deleted_absent_from_listings_tags_and_preview_of_deleted_is_404", async () => {
+  for (const path of ["/en/blog", "/en/blog/tag/p1-thin", "/en/blog/tag/p1-common"]) {
+    const html = await (await request(path)).text();
+    for (const id of ["draft", "scheduled", "deleted"]) {
+      expect(html, `${path} leaks ${id}`).not.toContain(`/en/blog/p1-${id}"`);
+    }
+  }
+  expect((await request("/preview/P1-token-deleted")).status).toBe(404);
+  expect((await request("/preview/P1-token-draft")).status).toBe(200);
+});
+
+it("pagination_edge_cases_are_404_or_redirect", async () => {
+  for (const n of ["0", "-1", "abc", "99999999999999999999"]) {
+    expect((await request(`/en/blog/page/${n}`)).status, n).toBe(404);
+  }
+  await expectRedirect("/en/blog/page/1", 301, "/en/blog");
+});
+
+it("non_locale_blog_paths_are_not_405", async () => {
+  expect((await request("/fr/blog", { method: "POST" })).status).not.toBe(405);
+});
+
+it("locale_cookie_only_set_when_it_changes", async () => {
+  const first = await request("/en/blog");
+  expect(first.headers.get("Set-Cookie")).toContain("locale=en");
+  const again = await request("/en/blog", { headers: { Cookie: "locale=en" } });
+  expect(again.headers.get("Set-Cookie")).toBeNull();
+  const notFound = await request("/en/blog/p1-missing");
+  expect(notFound.headers.get("Set-Cookie")).toBeNull();
 });
