@@ -104,10 +104,10 @@ export function buildDiscoveryLinkHeaders(
   opts?: { markdownAlternate?: string },
 ): string {
   const links: string[] = [];
-  links.push(`<${site.url}/api/v1/openapi.json>; rel="api-catalog"`);
-  links.push(`<${site.url}/llms.txt>; rel="describedby"`);
-  links.push(`<${site.url}/.well-known/mcp/server-card.json>; rel="server-card"`);
-  links.push(`<${site.url}/api/v1/openapi.json>; rel="service-desc"`);
+  links.push(`<${site.url}/.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"`);
+  links.push(`<${site.url}/llms.txt>; rel="describedby"; type="text/plain"`);
+  links.push(`<${site.url}/.well-known/mcp/server-card.json>; rel="server-card"; type="application/json"`);
+  links.push(`<${site.url}/api/v1/openapi.json>; rel="service-desc"; type="application/openapi+json"`);
   if (opts?.markdownAlternate) {
     links.push(`<${opts.markdownAlternate}>; rel="alternate"; type="text/markdown"`);
   }
