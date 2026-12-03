@@ -309,13 +309,22 @@ export function buildAdminMcpTools(deps: Deps): McpToolDef[] {
           return uploaded.media;
         }
         if (base64) {
-          // decode
-          const binary = atob(base64);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-          if (bytes.byteLength > 2 * 1024 * 1024) {
+          const maxBytes = 2 * 1024 * 1024;
+          // Fast-fail before decoding if base64 string clearly exceeds 2 MiB decoded
+          if (base64.length > Math.ceil((maxBytes * 4) / 3) + 4) {
             throw new ApiError(413, "too_large", "base64 payload exceeds 2 MiB");
           }
+          let binary: string;
+          try {
+            binary = atob(base64);
+          } catch {
+            throw new ApiError(422, "validation_failed", "Invalid base64 payload");
+          }
+          if (binary.length > maxBytes) {
+            throw new ApiError(413, "too_large", "base64 payload exceeds 2 MiB");
+          }
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
           const uploaded = await uploadMediaFromBytes(db, bucket, { bytes, alt });
           return uploaded.media;
         }
