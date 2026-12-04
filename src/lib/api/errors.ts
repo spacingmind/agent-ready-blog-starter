@@ -12,7 +12,8 @@ export type ApiErrorCode =
   | "validation_failed"
   | "rate_limited"
   | "bad_request"
-  | "internal_error";
+  | "internal_error"
+  | "ai_unavailable";
 
 export interface ApiErrorDetails {
   fields?: Record<string, string>;

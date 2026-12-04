@@ -273,6 +273,22 @@ export async function runCli(argv: string[], deps?: { fetchFn?: typeof fetch; en
         return res.ok ? 0 : 1;
       }
     }
+    if (cmd === "cover") {
+      const id = args[1];
+      const prompt = takeFlag("--prompt");
+      const alt = takeFlag("--alt");
+      const ifMatch = takeFlag("--if-match");
+      const h: Record<string, string> = { ...headers, "Content-Type": "application/json" };
+      if (ifMatch) h["If-Match"] = ifMatch;
+      const payload: any = {};
+      if (prompt !== undefined) payload.prompt = prompt;
+      if (alt !== undefined) payload.alt = alt;
+      const res = await fetchFn(api(`/api/v1/articles/${id}/cover`), { method: "POST", headers: h, body: JSON.stringify(payload) });
+      const data: any = await res.json();
+      if (data?.seo_warnings) stderr(JSON.stringify(data.seo_warnings) + "\n");
+      stdout(JSON.stringify(data, null, 2) + "\n");
+      return res.ok ? 0 : 1;
+    }
     if (cmd === "keys") {
       const sub = args[1];
       if (sub === "list") {

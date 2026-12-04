@@ -1,5 +1,5 @@
 import { ApiError } from "./errors";
-import type { Article } from "../content/types";
+import type { Article, MediaRecord } from "../content/types";
 
 export function articleEtag(version: number): string {
   return `"v${version}"`;
@@ -102,5 +102,23 @@ export function serializeArticle(article: Article, siteUrl: string): Record<stri
     tags: article.tags,
     preview_url: article.status === "draft" ? `${siteUrl}/preview/${article.previewToken}` : null,
     url: `${siteUrl}/${article.locale}/blog/${encodeURIComponent(article.slug)}`,
+  };
+}
+
+
+export function serializeMedia(m: MediaRecord): Record<string, unknown> {
+  return {
+    id: m.id,
+    sha256: m.sha256,
+    r2_key: m.r2Key,
+    url: m.url,
+    mime: m.mime,
+    size_bytes: m.sizeBytes,
+    width: m.width,
+    height: m.height,
+    alt: m.alt,
+    source_url: m.sourceUrl,
+    created_at: m.createdAt,
+    unreferenced_since: m.unreferencedSince,
   };
 }

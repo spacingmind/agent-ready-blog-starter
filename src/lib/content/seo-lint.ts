@@ -2,7 +2,7 @@ import { slugify } from "../slug";
 import type { Article } from "./types";
 import type { SeoWarning } from "./types";
 
-type Input = Pick<Article, "title" | "slug" | "description" | "bodyMarkdown" | "seoTitle" | "seoDescription" | "focusKeyword">;
+type Input = Pick<Article, "title" | "slug" | "description" | "bodyMarkdown" | "seoTitle" | "seoDescription" | "focusKeyword" | "coverMediaId">;
 
 export function lintArticleSeo(article: Input, siteUrl?: string): SeoWarning[] {
   const warnings: SeoWarning[] = [];
@@ -68,6 +68,10 @@ export function lintArticleSeo(article: Input, siteUrl?: string): SeoWarning[] {
   // body too short
   const words = body.split(/\s+/).filter(Boolean).length;
   if (words < 100) warnings.push({ code: "body_too_short", message: "Body is shorter than 100 words" });
+
+  if (!article.coverMediaId) {
+    warnings.push({ code: "cover_missing", field: "cover_media_id", message: "Article has no cover image (recommended 1200x630 with alt text)" });
+  }
 
   return warnings;
 }

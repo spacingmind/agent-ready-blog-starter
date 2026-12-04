@@ -2,28 +2,10 @@ import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 import { rateLimitFromEnv } from "../../../../lib/api/article-input";
 import { ApiError, apiErrorResponse } from "../../../../lib/api/errors";
-import { checkWriteRateLimit, jsonResponse, parseJsonBody } from "../../../../lib/api/http";
+import { checkWriteRateLimit, jsonResponse, parseJsonBody, serializeMedia } from "../../../../lib/api/http";
 import { authenticateRequest, requireScope } from "../../../../lib/auth/keys";
-import type { MediaRecord } from "../../../../lib/content/types";
 import { listMedia, uploadMediaFromBytes, uploadMediaFromUrl } from "../../../../lib/media/service";
 import { MAX_MEDIA_BYTES } from "../../../../lib/media/sniff";
-
-function serializeMedia(m: MediaRecord) {
-  return {
-    id: m.id,
-    sha256: m.sha256,
-    r2_key: m.r2Key,
-    url: m.url,
-    mime: m.mime,
-    size_bytes: m.sizeBytes,
-    width: m.width,
-    height: m.height,
-    alt: m.alt,
-    source_url: m.sourceUrl,
-    created_at: m.createdAt,
-    unreferenced_since: m.unreferencedSince,
-  };
-}
 
 export const GET: APIRoute = async ({ request, url }) => {
   try {
