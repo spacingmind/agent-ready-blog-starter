@@ -114,7 +114,7 @@ describe("cover", () => {
     )).rejects.toMatchObject({ status: 422, code: "validation_failed" });
   });
 
-  it("custom prompt and alt override defaults", async () => {
+  it("custom prompt and alt override defaults while preserving house style guardrails", async () => {
     const article = await makeArticle();
     const ai = fakeAi();
     const uc = (await import("../src/site.config")).resolveSiteConfig(env);
@@ -123,6 +123,11 @@ describe("cover", () => {
       { articleId: article.id, prompt: "custom prompt", alt: "custom alt" },
     );
     expect(res.media.alt).toBe("custom alt");
+
+    const customPrompt = buildCoverPrompt(article, { prompt: "custom prompt" });
+    expect(customPrompt).toContain("custom prompt");
+    expect(customPrompt.endsWith(COVER_HOUSE_STYLE)).toBe(true);
+    expect(customPrompt.length).toBeLessThanOrEqual(COVER_PROMPT_MAX_LENGTH);
   });
 
   it("buildCoverPrompt keeps house style even with long context", () => {

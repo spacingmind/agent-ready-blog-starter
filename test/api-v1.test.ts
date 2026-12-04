@@ -518,5 +518,25 @@ describe("cover E2E", () => {
     });
     const art = (await createRes.json()) as { id: string; seo_warnings?: any[] };
     expect((art.seo_warnings ?? []).some((w: any) => w.code === "cover_missing")).toBe(true);
+
+    const form = new FormData();
+    form.append("file", new Blob([PNG_1X1], { type: "image/png" }), "cover.png");
+    form.append("alt", "Cover image");
+    const uploadRes = await apiFetch("/api/v1/media", {
+      method: "POST",
+      headers: auth(),
+      body: form,
+    });
+    expect(uploadRes.status).toBe(201);
+    const media = (await uploadRes.json()) as { id: string };
+
+    const patchRes = await apiFetch(`/api/v1/articles/${art.id}`, {
+      method: "PATCH",
+      headers: { ...auth(), "Content-Type": "application/json" },
+      body: JSON.stringify({ cover_media_id: media.id }),
+    });
+    expect(patchRes.status).toBe(200);
+    const patched = (await patchRes.json()) as { seo_warnings?: any[] };
+    expect((patched.seo_warnings ?? []).some((w: any) => w.code === "cover_missing")).toBe(false);
   });
 });

@@ -35,23 +35,15 @@ export function buildCoverPrompt(
   article: Pick<Article, "title" | "description" | "tags">,
   opts?: { prompt?: string; accentColor?: string | null },
 ): string {
-  if (opts?.prompt !== undefined) {
-    if (typeof opts.prompt !== "string") {
-      throw new ApiError(422, "validation_failed", "prompt must be a string", { fields: { prompt: "must be a string" } });
-    }
-    const trimmed = opts.prompt.trim();
-    if (trimmed.length === 0) {
-      throw new ApiError(422, "validation_failed", "prompt must be non-empty", { fields: { prompt: "required" } });
-    }
-    if (trimmed.length > COVER_PROMPT_MAX_LENGTH) {
-      throw new ApiError(422, "validation_failed", "prompt too long", { fields: { prompt: "too_long" } });
-    }
-    return trimmed;
-  }
-
   // Reserve space for house style so guardrails are never clipped.
   const reserved = COVER_HOUSE_STYLE.length + 2;
   const budget = COVER_PROMPT_MAX_LENGTH - reserved;
+
+  if (opts?.prompt !== undefined) {
+    const trimmed = validateTextField(opts.prompt, "prompt", COVER_PROMPT_MAX_LENGTH);
+    const subject = trimmed.length > budget ? trimmed.slice(0, budget) : trimmed;
+    return `${subject}. ${COVER_HOUSE_STYLE}`;
+  }
 
   const contextParts: string[] = [];
   contextParts.push(`Title: ${article.title}`);
@@ -174,7 +166,7 @@ export async function generateArticleCover(deps: {
       multipart: { body: formResponse.body, contentType },
     });
   } catch {
-    throw new ApiError(503, "ai_unavailable", "Workers AI binding (AI) is not configured");
+    throw new ApiError(503, "ai_unavailable", "Workers AI cover generation failed");
   }
 
   const bytes = extractImageBytes(result);
