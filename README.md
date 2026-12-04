@@ -39,6 +39,10 @@ bun run dev
 bun run test
 ```
 
+Local dev, preview, and tests work without Cloudflare credentials (`remoteBindings` defaults to `false` in
+`astro.config.mjs`, so cover generation returns `503 ai_unavailable` locally). `bun run dev` needs
+`wrangler login` only for live cover generation (`CLOUDFLARE_REMOTE_BINDINGS=true bun run dev`).
+
 ### Manual deploy (wrangler CLI)
 
 ```sh
