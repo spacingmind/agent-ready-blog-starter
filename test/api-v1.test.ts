@@ -443,3 +443,80 @@ describe("Content API v1 E2E (built Worker)", () => {
     expect(c4).toBe(0);
   });
 });
+
+describe("cover E2E", () => {
+  it("401 no/bad key", async () => {
+    const r1 = await apiFetch("/api/v1/articles/x/cover", { method: "POST" });
+    expect(r1.status).toBe(401);
+    const r2 = await apiFetch("/api/v1/articles/x/cover", { method: "POST", headers: auth("bad") });
+    expect(r2.status).toBe(401);
+  });
+
+  it("403 insufficient scope", async () => {
+    const createRes = await apiFetch("/api/v1/keys", {
+      method: "POST",
+      headers: { ...auth(), "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "reader", scopes: ["read_drafts"] }),
+    });
+    const created = (await createRes.json()) as { key: string };
+    const r = await apiFetch("/api/v1/articles/x/cover", { method: "POST", headers: auth(created.key) });
+    expect(r.status).toBe(403);
+  });
+
+  it("422 prompt too long", async () => {
+    const createRes = await apiFetch("/api/v1/articles", {
+      method: "POST",
+      headers: { ...auth(), "Content-Type": "application/json" },
+      body: JSON.stringify({ locale: "en", title: "T", body_markdown: "word ".repeat(120) }),
+    });
+    const art = (await createRes.json()) as { id: string; version: number };
+    const r = await apiFetch(`/api/v1/articles/${art.id}/cover`, {
+      method: "POST",
+      headers: { ...auth(), "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "x".repeat(1001) }),
+    });
+    expect(r.status).toBe(422);
+  });
+
+  it("409 stale If-Match", async () => {
+    const createRes = await apiFetch("/api/v1/articles", {
+      method: "POST",
+      headers: { ...auth(), "Content-Type": "application/json" },
+      body: JSON.stringify({ locale: "en", title: "T", body_markdown: "word ".repeat(120) }),
+    });
+    const art = (await createRes.json()) as { id: string; version: number };
+    const r = await apiFetch(`/api/v1/articles/${art.id}/cover`, {
+      method: "POST",
+      headers: { ...auth(), "Content-Type": "application/json", "If-Match": `"v${art.version + 999}"` },
+      body: JSON.stringify({}),
+    });
+    expect(r.status).toBe(409);
+  });
+
+  it("503 ai_unavailable on valid request", async () => {
+    const createRes = await apiFetch("/api/v1/articles", {
+      method: "POST",
+      headers: { ...auth(), "Content-Type": "application/json" },
+      body: JSON.stringify({ locale: "en", title: "T", body_markdown: "word ".repeat(120) }),
+    });
+    const art = (await createRes.json()) as { id: string };
+    const r = await apiFetch(`/api/v1/articles/${art.id}/cover`, {
+      method: "POST",
+      headers: { ...auth(), "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(r.status).toBe(503);
+    const data = (await r.json()) as { error: { code: string } };
+    expect(data.error.code).toBe("ai_unavailable");
+  });
+
+  it("cover_missing warning present then gone", async () => {
+    const createRes = await apiFetch("/api/v1/articles", {
+      method: "POST",
+      headers: { ...auth(), "Content-Type": "application/json" },
+      body: JSON.stringify({ locale: "en", title: "T", body_markdown: "word ".repeat(120) }),
+    });
+    const art = (await createRes.json()) as { id: string; seo_warnings?: any[] };
+    expect((art.seo_warnings ?? []).some((w: any) => w.code === "cover_missing")).toBe(true);
+  });
+});

@@ -32,7 +32,6 @@ export const POST: APIRoute = async ({ request, params }) => {
       { db: env.DB, bucket: env.MEDIA, ai: (env as { AI?: CoverAiBinding }).AI ?? null, site, userConfig },
       { articleId: id, prompt: body.prompt, alt: body.alt, ...(expectedVersion !== undefined ? { expectedVersion } : {}) },
     );
-    // pass now? not needed
     await onArticleMutated(env, site, { locale: article.locale, slug: article.slug, pingSearchEngines: false });
     return jsonResponse(
       { article: serializeArticle(article, site.url), media: serializeMedia(media), deduplicated, seo_warnings: seoWarnings },

@@ -17,7 +17,7 @@ export interface CoverAiBinding {
   run(model: string, input: Record<string, unknown>): Promise<unknown>;
 }
 
-function validatePromptField(value: unknown, field: string): string {
+function validateTextField(value: unknown, field: string, maxLen: number): string {
   if (typeof value !== "string") {
     throw new ApiError(422, "validation_failed", `${field} must be a string`, { fields: { [field]: "must be a string" } });
   }
@@ -25,7 +25,7 @@ function validatePromptField(value: unknown, field: string): string {
   if (trimmed.length === 0) {
     throw new ApiError(422, "validation_failed", `${field} must be non-empty`, { fields: { [field]: "required" } });
   }
-  if (trimmed.length > COVER_PROMPT_MAX_LENGTH) {
+  if (trimmed.length > maxLen) {
     throw new ApiError(422, "validation_failed", `${field} too long`, { fields: { [field]: "too_long" } });
   }
   return trimmed;
@@ -49,24 +49,26 @@ export function buildCoverPrompt(
     return trimmed;
   }
 
-  const parts: string[] = [];
-  parts.push(`Title: ${article.title}`);
+  // Reserve space for house style so guardrails are never clipped.
+  const reserved = COVER_HOUSE_STYLE.length + 2;
+  const budget = COVER_PROMPT_MAX_LENGTH - reserved;
+
+  const contextParts: string[] = [];
+  contextParts.push(`Title: ${article.title}`);
   if (article.description && article.description.trim()) {
-    parts.push(`Description: ${article.description.trim()}`);
+    contextParts.push(`Description: ${article.description.trim()}`);
   }
   if (article.tags && article.tags.length > 0) {
-    parts.push(`Tags: ${article.tags.join(", ")}`);
+    contextParts.push(`Tags: ${article.tags.join(", ")}`);
   }
   if (opts?.accentColor) {
-    parts.push(`Accent color: ${opts.accentColor}`);
+    contextParts.push(`Accent color: ${opts.accentColor}`);
   }
-  parts.push(COVER_HOUSE_STYLE);
-
-  let composed = parts.join(". ");
-  if (composed.length > COVER_PROMPT_MAX_LENGTH) {
-    composed = composed.slice(0, COVER_PROMPT_MAX_LENGTH);
+  let context = contextParts.join(". ");
+  if (context.length > budget) {
+    context = context.slice(0, budget);
   }
-  return composed;
+  return `${context}. ${COVER_HOUSE_STYLE}`;
 }
 
 export function defaultCoverAlt(title: string): string {
@@ -129,24 +131,16 @@ export async function generateArticleCover(deps: {
   alt?: unknown;
   expectedVersion?: number;
 }): Promise<{ article: Article; media: MediaRecord; deduplicated: boolean; seoWarnings: SeoWarning[] }> {
-  if (!deps.ai || typeof deps.ai.run !== "function") {
-    throw new ApiError(503, "ai_unavailable", "Workers AI binding (AI) is not configured");
-  }
-
   // validate prompt
   let promptInput: string | undefined;
   if (input.prompt !== undefined && input.prompt !== null) {
-    promptInput = validatePromptField(input.prompt, "prompt");
+    promptInput = validateTextField(input.prompt, "prompt", COVER_PROMPT_MAX_LENGTH);
   }
 
   // validate alt
   let altInput: string | undefined;
   if (input.alt !== undefined && input.alt !== null) {
-    altInput = validatePromptField(input.alt, "alt");
-    // alt max 500 not 1000; re-validate length
-    if (altInput.length > 500) {
-      throw new ApiError(422, "validation_failed", "alt must be at most 500 characters", { fields: { alt: "too_long" } });
-    }
+    altInput = validateTextField(input.alt, "alt", 500);
   }
 
   const article = await getArticleById(deps.db, input.articleId);
@@ -156,16 +150,16 @@ export async function generateArticleCover(deps: {
     throw new ApiError(409, "version_conflict", "version conflict", { current_version: article.version });
   }
 
+  if (!deps.ai || typeof deps.ai.run !== "function") {
+    throw new ApiError(503, "ai_unavailable", "Workers AI binding (AI) is not configured");
+  }
+
   const accentColor = deps.userConfig?.accentColor ?? null;
   const prompt = buildCoverPrompt(article, {
     ...(promptInput !== undefined ? { prompt: promptInput } : {}),
     accentColor,
   });
-  // Note: buildCoverPrompt with opts.prompt uses prompt override; but we passed promptInput as opts.prompt. Good.
-  // However buildCoverPrompt signature opts.prompt; if promptInput undefined, opts.prompt undefined -> compose.
   const alt = altInput !== undefined ? altInput : defaultCoverAlt(article.title);
-
-  // Actually buildCoverPrompt above: we passed prompt: promptInput (string) even when undefined? We conditionally spread. Good.
 
   const form = new FormData();
   form.append("prompt", prompt);
