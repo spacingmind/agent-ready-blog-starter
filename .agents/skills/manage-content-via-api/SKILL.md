@@ -60,6 +60,23 @@ Notes:
 - `update`, `cover`, `publish`, `unpublish`, and `delete` accept `--if-match <etag-or-version>` for optimistic concurrency.
 - CLI prints JSON responses; create/update/cover print `seo_warnings` to stderr when present.
 
+### Render illustrations (HTML frames)
+
+Render a self-contained HTML/CSS frame to a PNG with a locally installed headless Chrome/Chromium (no extra npm browser dependency; server-side rendering is out of scope). See the `make-illustration` skill for frame authoring rules.
+
+```sh
+bun run blog render <frame.html> [--size 1600x900] [--out file.png] [--upload] [--cover <article-id>] [--alt "..."] [--if-match <version>] [--chrome <path>]
+```
+
+- `--size <WxH>`: output size. Defaults to `1200x630` when `--cover` is passed, otherwise `1600x900`.
+- `--out <file.png>`: output path. Defaults to `<frame-stem>.png`.
+- `--upload`: upload the rendered PNG to media (`POST /api/v1/media`). Requires `--alt`.
+- `--cover <article-id>`: upload the rendered PNG and patch the article (`cover_media_id`, and `og_image_media_id` only if currently empty). Requires `--alt`. Accepts `--if-match <version>` for optimistic concurrency.
+- `--alt "..."`: descriptive alt text (required with `--upload` or `--cover`).
+- `--chrome <path>`: Chrome/Chromium executable (or set `CHROME_PATH`).
+
+Output: without `--upload`/`--cover` prints `{ out, width, height }`. With `--upload` prints `{ out, width, height, media }`. With `--cover` prints `{ out, width, height, media, article, seo_warnings }` and writes `seo_warnings` to stderr when present.
+
 ### Media
 
 ```sh

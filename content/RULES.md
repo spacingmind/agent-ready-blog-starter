@@ -29,8 +29,14 @@ not style suggestions. When a rule conflicts with speed, follow the rule.
   images should be rare in technical articles; if used, explain why.
 - **Every article should have a cover image before publishing.** Recommended size is 1200×630, with descriptive
   alt text. A missing cover image produces a non-blocking `cover_missing` warning. Generate one with
-  `bun run blog cover <id>`, the `generate_cover` MCP tool, or `POST /api/v1/articles/{id}/cover`, or upload
-  one with `cover:` frontmatter or `bun run blog media upload`.
+  `bun run blog cover <id>`, the `generate_cover` MCP tool, or `POST /api/v1/articles/{id}/cover`, render an
+  HTML frame with `bun run blog render --cover <id> --alt "..."`, or upload one with `cover:` frontmatter or
+  `bun run blog media upload`.
+- **HTML-frame illustrations must be self-contained and safe.** When using an HTML frame (for a diagram, flow,
+  comparison, or a cover that needs exact text), the file must contain no external network requests (no CDN
+  stylesheets, web fonts, remote images, or external scripts — inline CSS/SVG and system/local fonts only).
+  Text must be readable at small sizes (generous font sizes, high contrast, concise labels, plenty of
+  whitespace). Descriptive alt text is always required. Do not include third-party logos without permission.
 - **Single H1 rule.** The article title is the H1. The body starts at H2 (`##`). Do not add `#` headings
   inside the body.
 - **Use clear, stable slugs.** Slugs are lowercase ASCII kebab-case. Strip Vietnamese diacritics. Keep them
