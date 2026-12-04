@@ -347,6 +347,7 @@ export async function runCli(argv: string[], deps?: { fetchFn?: typeof fetch; en
         const patchPayload: any = { cover_media_id: media.id, ...(existing?.og_image_media_id ? {} : { og_image_media_id: media.id }) };
         const h: Record<string, string> = { ...headers, "Content-Type": "application/json" };
         if (ifMatch) h["If-Match"] = ifMatch;
+        else if (typeof existing?.version === "number") h["If-Match"] = String(existing.version);
         const patchRes = await fetchFn(api(`/api/v1/articles/${coverArticleId}`), { method: "PATCH", headers: h, body: JSON.stringify(patchPayload) });
         const patched: any = await patchRes.json();
         if (patched?.seo_warnings) stderr(JSON.stringify(patched.seo_warnings) + "\n");

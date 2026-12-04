@@ -71,7 +71,7 @@ bun run blog render <frame.html> [--size 1600x900] [--out file.png] [--upload] [
 - `--size <WxH>`: output size. Defaults to `1200x630` when `--cover` is passed, otherwise `1600x900`.
 - `--out <file.png>`: output path. Defaults to `<frame-stem>.png`.
 - `--upload`: upload the rendered PNG to media (`POST /api/v1/media`). Requires `--alt`.
-- `--cover <article-id>`: upload the rendered PNG and patch the article (`cover_media_id`, and `og_image_media_id` only if currently empty). Requires `--alt`. Accepts `--if-match <version>` for optimistic concurrency.
+- `--cover <article-id>`: upload the rendered PNG and patch the article (`cover_media_id`, and `og_image_media_id` only if currently empty). Requires `--alt`. Accepts `--if-match <version>` for optimistic concurrency. If `--if-match` is omitted, the CLI sends the fetched article `version` as `If-Match`. An explicit `--if-match` wins.
 - `--alt "..."`: descriptive alt text (required with `--upload` or `--cover`).
 - `--chrome <path>`: Chrome/Chromium executable (or set `CHROME_PATH`).
 

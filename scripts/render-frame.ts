@@ -104,6 +104,8 @@ export function renderHtmlFrame(opts: {
   }
   const fileUrl = pathToFileURL(resolve(opts.framePath)).href;
   const outAbs = resolve(opts.outPath);
+  // A leftover PNG must not survive a failed render and look like a new image.
+  rmSync(outAbs, { force: true });
   const runProcess =
     opts.runProcess ??
     ((bin: string, args: string[]) => {

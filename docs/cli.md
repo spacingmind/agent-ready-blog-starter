@@ -34,7 +34,7 @@ Flags:
 - `--upload` — upload the rendered PNG via `POST /api/v1/media`. Requires `--alt`.
 - `--cover <article-id>` — upload the rendered PNG and patch the article (`cover_media_id`, and `og_image_media_id` only if currently empty). Requires `--alt`.
 - `--alt "..."` — descriptive alt text (required with `--upload` or `--cover`).
-- `--if-match <version>` — optimistic concurrency when used with `--cover`.
+- `--if-match <version>` — optimistic concurrency when used with `--cover`. If omitted, the CLI sends the article `version` from `GET /api/v1/articles/:id` as `If-Match`, so a concurrent edit returns 409 instead of being overwritten. An explicit `--if-match` wins.
 - `--chrome <path>` — path to a Chrome/Chromium executable.
 
 Browser detection: the CLI looks for a local Chrome/Chromium at standard macOS/Linux paths, or uses `CHROME_PATH` / `--chrome`. If no browser is found it exits with a clear error. Rendering uses an isolated temporary `--user-data-dir`.

@@ -140,7 +140,7 @@ bun run blog --url "$SITE_URL" --key "$BLOG_API_KEY" render ./cover.html --cover
 Notes:
 - `--size` defaults to `1200x630` when `--cover` is passed, otherwise `1600x900`.
 - `--out` defaults to `<frame-stem>.png` (e.g. `cover.html` → `cover.png`).
-- `--if-match <version>` can be passed with `--cover` for optimistic concurrency.
+- `--if-match <version>` can be passed with `--cover` for optimistic concurrency. If omitted, the CLI sends the fetched article `version` as `If-Match`, so a concurrent edit returns 409. An explicit `--if-match` wins.
 - Rendering uses a locally installed Chrome/Chromium in headless mode with an isolated temporary `--user-data-dir`. Set `CHROME_PATH` or pass `--chrome <path>` if auto-detection fails. No extra npm browser dependency; server-side rendering is out of scope.
 
 ## Optional design tool

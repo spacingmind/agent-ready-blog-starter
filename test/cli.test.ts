@@ -3,6 +3,7 @@ import { parseMarkdownFile, findLocalImages, rewriteLocalImages, runCli } from "
 import { parseFrameSize, findChromeBinary, renderHtmlFrame } from "../scripts/render-frame";
 import os from "node:os";
 import fs from "node:fs";
+import path from "node:path";
 
 describe("parseMarkdownFile", () => {
   it("parses", () => {
@@ -179,6 +180,7 @@ D("renderHtmlFrame", () => {
   });
   I("args and cleanup", () => {
     const tmp = os.tmpdir();
+    const out = path.join(fs.mkdtempSync(path.join(tmp, "blog-render-args-")), "out.png");
     let captured: string[] = [];
     let userDataDir = "";
     const exists = () => true;
@@ -187,7 +189,7 @@ D("renderHtmlFrame", () => {
       userDataDir = args.find((a) => a.startsWith("--user-data-dir="))!.split("=")[1]!;
       return { status: 0 };
     };
-    renderHtmlFrame({ framePath: "frame.html", outPath: "out.png", width: 1200, height: 630, chromePath: "/chrome", exists, runProcess });
+    renderHtmlFrame({ framePath: "frame.html", outPath: out, width: 1200, height: 630, chromePath: "/chrome", exists, runProcess });
     E(captured).toContain("--headless=new");
     E(captured).toContain("--no-first-run");
     E(captured).toContain("--no-default-browser-check");
@@ -198,14 +200,33 @@ D("renderHtmlFrame", () => {
     E(fs.existsSync(userDataDir)).toBe(false);
   });
   I("cleanup on failure", () => {
+    const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "blog-render-fail-")), "out.png");
     const exists = (p: string) => !String(p).endsWith("out.png");
     let userDataDir = "";
     const runProcess = (_bin: string, args: string[]) => {
       userDataDir = args.find((a) => a.startsWith("--user-data-dir="))!.split("=")[1]!;
       return { status: 1, stderr: "boom" };
     };
-    E(() => renderHtmlFrame({ framePath: "frame.html", outPath: "out.png", width: 1200, height: 630, chromePath: "/chrome", exists, runProcess })).toThrow();
+    E(() => renderHtmlFrame({ framePath: "frame.html", outPath: out, width: 1200, height: 630, chromePath: "/chrome", exists, runProcess })).toThrow();
     E(fs.existsSync(userDataDir)).toBe(false);
+  });
+  I("deletes a stale output file before rendering", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "blog-render-out-"));
+    const frame = path.join(dir, "frame.html");
+    const out = path.join(dir, "out.png");
+    fs.writeFileSync(frame, "<html></html>");
+    fs.writeFileSync(out, "stale");
+    const exists = (p: string) => p === frame || p === "/chrome" || (p === out && fs.existsSync(out));
+    const runProcess = () => {
+      E(fs.existsSync(out)).toBe(false);
+      return { status: 1, stderr: "boom" };
+    };
+    try {
+      E(() => renderHtmlFrame({ framePath: frame, outPath: out, width: 1200, height: 630, chromePath: "/chrome", exists, runProcess })).toThrow(/Chrome render failed/);
+      E(fs.existsSync(out)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -273,7 +294,7 @@ D("runCli render", () => {
     const fetchFn = (async (url: string, init?: any) => {
       calls.push({ url, init });
       if (url.includes("/media")) return { ok: true, status: 200, json: async () => ({ id: "m1", url: "http://media/u" }), text: async () => "{}" } as any;
-      if (!init?.method || init?.method === "GET") return { ok: true, status: 200, json: async () => ({ id: "a1", og_image_media_id: null }), text: async () => "{}" } as any;
+      if (!init?.method || init?.method === "GET") return { ok: true, status: 200, json: async () => ({ id: "a1", og_image_media_id: null, version: 9 }), text: async () => "{}" } as any;
       return { ok: true, status: 200, json: async () => ({ id: "a1", seo_warnings: ["cover_missing"] }), text: async () => "{}" } as any;
     }) as any;
     const out: string[] = [];
@@ -318,5 +339,25 @@ D("runCli render", () => {
     const body = JSON.parse(patchCall.init.body);
     E(body.cover_media_id).toBe("m1");
     E(body.og_image_media_id).toBeUndefined();
+    E(patchCall.init.headers["If-Match"]).toBeUndefined();
+  });
+
+  I("--cover without --if-match sends the fetched article version", async () => {
+    const calls: any[] = [];
+    const fetchFn = (async (url: string, init?: any) => {
+      calls.push({ url, init });
+      if (url.includes("/media")) return { ok: true, status: 200, json: async () => ({ id: "m1", url: "http://media/u" }), text: async () => "{}" } as any;
+      if (!init?.method || init?.method === "GET") return { ok: true, status: 200, json: async () => ({ id: "a1", og_image_media_id: null, version: 4 }), text: async () => "{}" } as any;
+      return { ok: true, status: 200, json: async () => ({ id: "a1", version: 5, seo_warnings: [] }), text: async () => "{}" } as any;
+    }) as any;
+    const code = await runCli(["render", "frame.html", "--cover", "a1", "--alt", "alt"], {
+      renderFrame,
+      fetchFn: fetchFn as any,
+      readFile: () => new Uint8Array([1, 2, 3]),
+      env: { BLOG_API_KEY: "k" },
+    });
+    E(code).toBe(0);
+    const patchCall = calls.find((c) => c.init?.method === "PATCH");
+    E(patchCall.init.headers["If-Match"]).toBe("4");
   });
 });
