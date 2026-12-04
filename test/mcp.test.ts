@@ -146,3 +146,41 @@ describe("mcp", () => {
     expect(err.error.code).toBe("too_large");
   });
 });
+describe("mcp generate_cover", () => {
+  it("hidden without write scope", () => {
+    const site = getSiteConfig(env);
+    const key = { id: "r", name: "read", scopes: ["read_drafts"], isBootstrap: true } as any;
+    const tools = buildAdminMcpTools({ db: env.DB, bucket: env.MEDIA, site, key });
+    expect(tools.map((t: any) => t.name)).not.toContain("generate_cover");
+  });
+
+  it("works with fake ai binding", async () => {
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+    await env.DB.exec("DELETE FROM article_media; DELETE FROM slug_history; DELETE FROM article_tags; DELETE FROM articles; DELETE FROM media;");
+    const site = getSiteConfig(env);
+    const key = { id: "w", name: "write", scopes: ["read_drafts", "write"], isBootstrap: true } as any;
+    const { createArticle } = await import("../src/lib/content/service");
+    const { article } = await createArticle(env.DB, { locale: "en", title: "Cover Post", bodyMarkdown: "word ".repeat(120) }, { locales: site.locales, siteUrl: site.url });
+    const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7ZxioAAAAASUVORK5CYII=";
+    const ai = { run: async () => ({ image: PNG_B64 }) };
+    const tools = buildAdminMcpTools({ db: env.DB, bucket: env.MEDIA, site, key, ai });
+    const res = await rpc(tools, "tools/call", { name: "generate_cover", arguments: { id: article.id } });
+    const json = await res.json() as any;
+    const data = JSON.parse(json.result.content[0].text);
+    expect(data.media.url).toBeTruthy();
+  });
+
+  it("returns ai_unavailable when ai absent", async () => {
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+    await env.DB.exec("DELETE FROM article_media; DELETE FROM slug_history; DELETE FROM article_tags; DELETE FROM articles; DELETE FROM media;");
+    const site = getSiteConfig(env);
+    const key = { id: "w2", name: "write2", scopes: ["read_drafts", "write"], isBootstrap: true } as any;
+    const { createArticle } = await import("../src/lib/content/service");
+    const { article } = await createArticle(env.DB, { locale: "en", title: "Cover Post2", bodyMarkdown: "word ".repeat(120) }, { locales: site.locales, siteUrl: site.url });
+    const tools = buildAdminMcpTools({ db: env.DB, bucket: env.MEDIA, site, key });
+    const res = await rpc(tools, "tools/call", { name: "generate_cover", arguments: { id: article.id } });
+    const json = await res.json() as any;
+    expect(json.result.isError).toBe(true);
+    expect(JSON.parse(json.result.content[0].text).error.code).toBe("ai_unavailable");
+  });
+});

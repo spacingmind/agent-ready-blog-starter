@@ -25,6 +25,7 @@
       "bucket_name": "agent-ready-blog-media"
     }
   ],
+  "ai": { "binding": "AI" },
   "triggers": {
     "crons": ["0 3 * * *"]
   }

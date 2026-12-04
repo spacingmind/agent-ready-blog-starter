@@ -63,6 +63,36 @@ SEO lint (non-blocking):
 curl https://your-blog.example/api/v1/articles/$ID/seo -H "Authorization: Bearer $KEY"
 ```
 
+Generate cover image (requires `write` scope):
+```sh
+curl -X POST https://your-blog.example/api/v1/articles/$ID/cover \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -H 'If-Match: "v3"' \
+  -d '{"prompt":"Optional prompt override","alt":"Descriptive alt text","version":3}'
+```
+
+Request body (all fields optional): `prompt` (string, max 1000 chars), `alt` (string, max 500 chars,
+defaults to `Cover illustration for <title>`), `version` (integer). You can send optimistic concurrency as
+`If-Match: "v<version>"` or `version` in the JSON body; mismatches return `409 version_conflict`.
+
+Response (`200`, `ETag: "v<version>"`):
+```json
+{
+  "article": { "...": "Article object" },
+  "media": { "...": "Media object" },
+  "deduplicated": false,
+  "seo_warnings": []
+}
+```
+
+The endpoint generates a cover with Workers AI model `@cf/black-forest-labs/flux-2-klein-4b` at
+`1200×624` (`$0.000287` per 512×512 output tile, ~3 tiles / ~$0.001 per cover; free daily allowance
+10,000 Neurons/day, then `$0.011` per 1,000 Neurons). It stores the image through the normal media
+pipeline, sets `cover_media_id`, and sets `og_image_media_id` only if it is currently empty. If the `AI`
+binding is absent (for example, local dev), it returns `503 ai_unavailable`.
+
+Articles without a cover image receive a non-blocking `cover_missing` SEO warning (`field: "cover_media_id"`).
+
 ### Tags
 ```sh
 curl "https://your-blog.example/api/v1/tags?locale=en" -H "Authorization: Bearer $KEY"

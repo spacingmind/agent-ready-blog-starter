@@ -1,10 +1,14 @@
 import { ApiError } from "../api/errors";
-import { serializeArticle } from "../api/http";
+import { serializeArticle, serializeMedia } from "../api/http";
 import type { AuthenticatedKey } from "../content/types";
 import type { SiteConfig } from "../i18n";
 import { createArticle, deleteArticle, getArticleById, listArticles, patchArticle, publishArticle, unpublishArticle } from "../content/service";
 import type { CreateArticleInput, PatchArticleInput } from "../content/types";
 import { uploadMediaFromBytes, uploadMediaFromUrl } from "../media/service";
+import { generateArticleCover } from "../media/cover";
+import type { CoverAiBinding } from "../media/cover";
+import { resolveSiteConfig } from "../../site.config";
+import type { SiteUserConfig } from "../../site.config";
 import type { McpToolDef } from "./protocol";
 
 interface Deps {
@@ -13,6 +17,8 @@ interface Deps {
   site: SiteConfig;
   key: AuthenticatedKey;
   fetchFn?: typeof fetch;
+  ai?: CoverAiBinding | null;
+  userConfig?: SiteUserConfig;
 }
 
 function hasScope(key: AuthenticatedKey, scope: string): boolean {
@@ -55,7 +61,7 @@ async function applyImages(
 }
 
 export function buildAdminMcpTools(deps: Deps): McpToolDef[] {
-  const { db, bucket, site, key, fetchFn } = deps;
+  const { db, bucket, site, key, fetchFn, ai, userConfig } = deps;
   const tools: McpToolDef[] = [];
 
   // list_articles (always)
@@ -329,6 +335,35 @@ export function buildAdminMcpTools(deps: Deps): McpToolDef[] {
           return uploaded.media;
         }
         throw new ApiError(422, "validation_failed", "source_url or base64 required");
+      },
+    });
+  }
+
+  // generate_cover (write)
+  if (hasScope(key, "write")) {
+    tools.push({
+      name: "generate_cover",
+      description: "Generate an AI cover image for an article.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          prompt: { type: "string" },
+          alt: { type: "string" },
+          version: { type: "integer" },
+        },
+        required: ["id"],
+        additionalProperties: false,
+      },
+      handler: async (args) => {
+        const id = String(args.id ?? "");
+        const uc = userConfig ?? resolveSiteConfig();
+        const ev = num(args.version);
+        const { article, media, deduplicated, seoWarnings } = await generateArticleCover(
+          { db, bucket, site, ai: ai ?? null, userConfig: uc },
+          { articleId: id, prompt: args.prompt, alt: args.alt, ...(ev !== undefined ? { expectedVersion: ev } : {}) },
+        );
+        return { article: serializeArticle(article, site.url), media: serializeMedia(media), deduplicated, seo_warnings: seoWarnings };
       },
     });
   }

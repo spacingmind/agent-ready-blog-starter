@@ -13,6 +13,11 @@ Click the Deploy to Cloudflare button in the README. It provisions:
 During deploy you are prompted for `PUBLISH_API_KEY` (the bootstrap key with all scopes). Save it — it is
 shown only at deploy time and is your initial way in.
 
+The Worker also declares a Workers AI `AI` binding for cover generation. No provisioned AI resource is needed
+for one-click deploy; cover generation is billed to the deployer's Workers AI account (free daily allowance
+10,000 Neurons/day). It uses model `@cf/black-forest-labs/flux-2-klein-4b` at `$0.000287` per 512×512 output
+tile (~3 tiles / ~$0.001 per `1200×624` cover), rendered with `object-fit: cover` and used directly for OG tags.
+
 ## Setting SITE_URL and a custom domain
 
 `wrangler.jsonc` ships with `SITE_URL = "https://example.com"`. After attaching a custom domain, set
@@ -53,6 +58,11 @@ bun run typecheck          # wrangler types + astro check
 bun run test               # vitest (Workers runtime, local D1)
 bun run build              # astro build
 ```
+
+Local dev, preview, tests, and CI work without Cloudflare credentials because remote bindings are disabled by
+default in `astro.config.mjs` (the cover generation endpoint returns `503 ai_unavailable` locally). `bun run dev`
+needs `wrangler login` only for live cover generation — run `CLOUDFLARE_REMOTE_BINDINGS=true bun run dev` after
+logging in.
 
 ## Manual deploy (wrangler CLI)
 

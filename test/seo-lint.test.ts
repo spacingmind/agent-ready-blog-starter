@@ -53,3 +53,14 @@ describe("seo-lint", () => {
     expect(lintArticleSeo(a as any).some((w) => w.code === "body_too_short")).toBe(true);
   });
 });
+
+
+describe("seo-lint cover", () => {
+  it("cover_missing present when coverMediaId null/missing", () => {
+    expect(lintArticleSeo({ ...base, coverMediaId: null } as any).some((w) => w.code === "cover_missing")).toBe(true);
+    expect(lintArticleSeo({ ...base } as any).some((w) => w.code === "cover_missing")).toBe(true);
+  });
+  it("cover_missing gone when coverMediaId set", () => {
+    expect(lintArticleSeo({ ...base, coverMediaId: "m1" } as any).some((w) => w.code === "cover_missing")).toBe(false);
+  });
+});
