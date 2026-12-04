@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { DEFAULT_COVER_SIZE, DEFAULT_ILLUSTRATION_SIZE, defaultOutPath, parseFrameSize, renderHtmlFrame } from "./render-frame";
 
 export function parseMarkdownFile(raw: string): { meta: Record<string, unknown>; body: string } {
   const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
@@ -97,7 +98,7 @@ export async function rewriteLocalImages(opts: { baseDir: string; meta: Record<s
   return { meta, body, uploadedCount };
 }
 
-export async function runCli(argv: string[], deps?: { fetchFn?: typeof fetch; env?: Record<string, string | undefined>; readFile?: (p: string) => Uint8Array; cwd?: string; stdout?: (s: string) => void; stderr?: (s: string) => void }): Promise<number> {
+export async function runCli(argv: string[], deps?: { fetchFn?: typeof fetch; env?: Record<string, string | undefined>; readFile?: (p: string) => Uint8Array; cwd?: string; stdout?: (s: string) => void; stderr?: (s: string) => void; renderFrame?: typeof renderHtmlFrame }): Promise<number> {
   const fetchFn = deps?.fetchFn ?? fetch;
   const env = deps?.env ?? process.env;
   const stdout = deps?.stdout ?? ((s: string) => process.stdout.write(s));
@@ -105,6 +106,7 @@ export async function runCli(argv: string[], deps?: { fetchFn?: typeof fetch; en
   const _cwd = deps?.cwd ?? process.cwd();
   void _cwd;
   const readFile = deps?.readFile ?? ((p: string) => readFileSync(p));
+  const renderFrame = deps?.renderFrame ?? renderHtmlFrame;
   let url = env.BLOG_URL ?? "http://localhost:4321";
   let key = env.BLOG_API_KEY ?? "";
   const args = [...argv];
@@ -288,6 +290,71 @@ export async function runCli(argv: string[], deps?: { fetchFn?: typeof fetch; en
       if (data?.seo_warnings) stderr(JSON.stringify(data.seo_warnings) + "\n");
       stdout(JSON.stringify(data, null, 2) + "\n");
       return res.ok ? 0 : 1;
+    }
+    if (cmd === "render") {
+      const framePath = args[1];
+      if (!framePath) throw new Error("Usage: blog render <frame.html> [--size WxH] [--out file.png] [--upload] [--cover <article-id>] [--alt \"...\"] [--if-match <version>] [--chrome <path>]");
+      const sizeRaw = takeFlag("--size");
+      const outFlag = takeFlag("--out");
+      const coverArticleId = takeFlag("--cover");
+      const alt = takeFlag("--alt");
+      const ifMatch = takeFlag("--if-match");
+      const chrome = takeFlag("--chrome");
+      const upload = args.includes("--upload");
+      for (let i = args.length - 1; i >= 0; i--) if (args[i] === "--upload") args.splice(i, 1);
+
+      const defaultSize = coverArticleId ? DEFAULT_COVER_SIZE : DEFAULT_ILLUSTRATION_SIZE;
+      const sizeStr = sizeRaw ?? defaultSize;
+      const { width, height } = parseFrameSize(sizeStr);
+
+      if ((upload || !!coverArticleId) && !(alt && alt.trim())) {
+        throw new Error("--alt is required when using --upload or --cover");
+      }
+
+      const outPath = outFlag ?? defaultOutPath(framePath);
+
+      const rendered = renderFrame({ framePath, outPath, width, height, ...(chrome ? { chromePath: chrome } : {}), env });
+
+      if (!upload && !coverArticleId) {
+        stdout(JSON.stringify({ out: rendered.outPath, width: rendered.width, height: rendered.height }, null, 2) + "\n");
+        return 0;
+      }
+
+      const bytes = readFile(rendered.outPath);
+      const form = new FormData();
+      const blob = new Blob([bytes as BlobPart]);
+      form.append("file", blob, rendered.outPath.split("/").pop()!);
+      form.append("alt", (alt ?? "").trim());
+      const uploadRes = await fetchFn(api("/api/v1/media"), { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
+      if (!uploadRes.ok) {
+        stderr((await uploadRes.text()) + "\n");
+        return 1;
+      }
+      const media: any = await uploadRes.json();
+
+      if (upload && !coverArticleId) {
+        stdout(JSON.stringify({ out: rendered.outPath, width: rendered.width, height: rendered.height, media }, null, 2) + "\n");
+        return 0;
+      }
+
+      if (coverArticleId) {
+        const getRes = await fetchFn(api(`/api/v1/articles/${coverArticleId}`), { headers });
+        if (!getRes.ok) {
+          stderr((await getRes.text()) + "\n");
+          return 1;
+        }
+        const existing: any = await getRes.json();
+        const patchPayload: any = { cover_media_id: media.id, ...(existing?.og_image_media_id ? {} : { og_image_media_id: media.id }) };
+        const h: Record<string, string> = { ...headers, "Content-Type": "application/json" };
+        if (ifMatch) h["If-Match"] = ifMatch;
+        const patchRes = await fetchFn(api(`/api/v1/articles/${coverArticleId}`), { method: "PATCH", headers: h, body: JSON.stringify(patchPayload) });
+        const patched: any = await patchRes.json();
+        if (patched?.seo_warnings) stderr(JSON.stringify(patched.seo_warnings) + "\n");
+        stdout(JSON.stringify({ out: rendered.outPath, width: rendered.width, height: rendered.height, media, article: patched, seo_warnings: patched?.seo_warnings ?? [] }, null, 2) + "\n");
+        return patchRes.ok ? 0 : 1;
+      }
+
+      return 0;
     }
     if (cmd === "keys") {
       const sub = args[1];

@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { parseMarkdownFile, findLocalImages, rewriteLocalImages, runCli } from "../scripts/blog";
+import { parseFrameSize, findChromeBinary, renderHtmlFrame } from "../scripts/render-frame";
+import os from "node:os";
+import fs from "node:fs";
 
 describe("parseMarkdownFile", () => {
   it("parses", () => {
@@ -118,5 +121,202 @@ describe("runCli", () => {
     const data = JSON.parse(out.join(""));
     expect(data.media.url).toBe("http://x/cover.png");
     expect(err.join("")).toContain("cover_missing");
+  });
+});
+import { describe as D, it as I, expect as E } from "vitest";
+
+D("parseFrameSize", () => {
+  I("valid", () => {
+    E(parseFrameSize("1200x630")).toEqual({ width: 1200, height: 630 });
+    E(parseFrameSize("1600x900")).toEqual({ width: 1600, height: 900 });
+    E(parseFrameSize("1200X630")).toEqual({ width: 1200, height: 630 });
+  });
+  I("invalid format", () => {
+    E(() => parseFrameSize("abc")).toThrow();
+    E(() => parseFrameSize("1200")).toThrow();
+  });
+  I("out of range", () => {
+    E(() => parseFrameSize("100x100")).toThrow();
+    E(() => parseFrameSize("5000x5000")).toThrow();
+  });
+});
+
+D("findChromeBinary", () => {
+  I("explicit path", () => {
+    const exists = (p: string) => p === "/chrome";
+    E(findChromeBinary({ chromePath: "/chrome", exists })).toBe("/chrome");
+  });
+  I("env CHROME_PATH", () => {
+    const exists = (p: string) => p === "/envchrome";
+    E(findChromeBinary({ env: { CHROME_PATH: "/envchrome" }, exists })).toBe("/envchrome");
+  });
+  I("throws when explicit missing", () => {
+    const exists = () => false;
+    E(() => findChromeBinary({ chromePath: "/missing", exists })).toThrow();
+  });
+  I("macOS candidate", () => {
+    const exists = (p: string) => p === "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+    E(findChromeBinary({ exists, env: { PATH: "" } })).toContain("Google Chrome");
+  });
+  I("PATH candidate", () => {
+    const exists = (p: string) => p === "/usr/local/bin/chromium";
+    E(findChromeBinary({ env: { PATH: "/usr/local/bin" }, exists })).toBe("/usr/local/bin/chromium");
+  });
+  I("null when none", () => {
+    const exists = () => false;
+    E(findChromeBinary({ exists, env: { PATH: "" } })).toBeNull();
+  });
+});
+
+D("renderHtmlFrame", () => {
+  I("throws missing browser", () => {
+    const exists = (p: string) => p === "frame.html";
+    E(() => renderHtmlFrame({ framePath: "frame.html", outPath: "out.png", width: 1200, height: 630, exists, env: { PATH: "" } })).toThrow(/Chrome\/Chromium binary not found/);
+  });
+  I("throws missing frame", () => {
+    const exists = () => false;
+    E(() => renderHtmlFrame({ framePath: "missing.html", outPath: "out.png", width: 1200, height: 630, exists, chromePath: "/chrome" })).toThrow(/Frame file not found/);
+  });
+  I("args and cleanup", () => {
+    const tmp = os.tmpdir();
+    let captured: string[] = [];
+    let userDataDir = "";
+    const exists = () => true;
+    const runProcess = (_bin: string, args: string[]) => {
+      captured = args;
+      userDataDir = args.find((a) => a.startsWith("--user-data-dir="))!.split("=")[1]!;
+      return { status: 0 };
+    };
+    renderHtmlFrame({ framePath: "frame.html", outPath: "out.png", width: 1200, height: 630, chromePath: "/chrome", exists, runProcess });
+    E(captured).toContain("--headless=new");
+    E(captured).toContain("--no-first-run");
+    E(captured).toContain("--no-default-browser-check");
+    E(captured).toContain("--disable-extensions");
+    E(captured.some((a) => a.startsWith("--user-data-dir=") && a.split("=")[1]!.startsWith(tmp))).toBe(true);
+    E(captured).toContain("--window-size=1200,630");
+    E(captured.some((a) => a.startsWith("--screenshot="))).toBe(true);
+    E(fs.existsSync(userDataDir)).toBe(false);
+  });
+  I("cleanup on failure", () => {
+    const exists = (p: string) => !String(p).endsWith("out.png");
+    let userDataDir = "";
+    const runProcess = (_bin: string, args: string[]) => {
+      userDataDir = args.find((a) => a.startsWith("--user-data-dir="))!.split("=")[1]!;
+      return { status: 1, stderr: "boom" };
+    };
+    E(() => renderHtmlFrame({ framePath: "frame.html", outPath: "out.png", width: 1200, height: 630, chromePath: "/chrome", exists, runProcess })).toThrow();
+    E(fs.existsSync(userDataDir)).toBe(false);
+  });
+});
+
+D("runCli render", () => {
+  const renderFrame = (opts: any) => ({ outPath: "out.png", width: opts.width, height: opts.height, browser: "chrome" });
+
+  I("default sizes", async () => {
+    const out: string[] = [];
+    let code = await runCli(["render", "frame.html"], { renderFrame, stdout: (s) => out.push(s), env: { BLOG_API_KEY: "k" } });
+    E(code).toBe(0);
+    E(JSON.parse(out.join("")).width).toBe(1600);
+    E(JSON.parse(out.join("")).height).toBe(900);
+
+    const out2: string[] = [];
+    code = await runCli(["render", "frame.html", "--cover", "a1", "--alt", "alt"], {
+      renderFrame,
+      fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ id: "a1", og_image_media_id: null }), text: async () => "{}" }) as any,
+      readFile: () => new Uint8Array([1, 2, 3]),
+      stdout: (s) => out2.push(s),
+      env: { BLOG_API_KEY: "k" },
+    });
+    E(code).toBe(0);
+    const parsed = JSON.parse(out2.join(""));
+    E(parsed.width).toBe(1200);
+    E(parsed.height).toBe(630);
+  });
+
+  I("local render prints out/width/height", async () => {
+    const out: string[] = [];
+    const code = await runCli(["render", "frame.html"], { renderFrame, stdout: (s) => out.push(s), env: { BLOG_API_KEY: "k" } });
+    E(code).toBe(0);
+    const data = JSON.parse(out.join(""));
+    E(data.out).toBe("out.png");
+    E(data.width).toBe(1600);
+    E(data.height).toBe(900);
+  });
+
+  I("--upload requires --alt", async () => {
+    const code = await runCli(["render", "frame.html", "--upload"], { renderFrame, env: { BLOG_API_KEY: "k" } });
+    E(code).toBe(1);
+  });
+
+  I("--upload with --alt uploads", async () => {
+    const out: string[] = [];
+    const fetchFn = async () => ({ ok: true, status: 200, json: async () => ({ id: "m1", url: "http://media/u" }), text: async () => "{}" }) as any;
+    const code = await runCli(["render", "frame.html", "--upload", "--alt", "alt"], {
+      renderFrame,
+      fetchFn: fetchFn as any,
+      readFile: () => new Uint8Array([1, 2, 3]),
+      stdout: (s) => out.push(s),
+      env: { BLOG_API_KEY: "k" },
+    });
+    E(code).toBe(0);
+    const data = JSON.parse(out.join(""));
+    E(data.media.url).toBe("http://media/u");
+  });
+
+  I("--cover requires --alt", async () => {
+    const code = await runCli(["render", "frame.html", "--cover", "a1"], { renderFrame, env: { BLOG_API_KEY: "k" } });
+    E(code).toBe(1);
+  });
+
+  I("--cover uploads, gets, patches, forwards if-match, prints seo_warnings", async () => {
+    const calls: any[] = [];
+    const fetchFn = (async (url: string, init?: any) => {
+      calls.push({ url, init });
+      if (url.includes("/media")) return { ok: true, status: 200, json: async () => ({ id: "m1", url: "http://media/u" }), text: async () => "{}" } as any;
+      if (!init?.method || init?.method === "GET") return { ok: true, status: 200, json: async () => ({ id: "a1", og_image_media_id: null }), text: async () => "{}" } as any;
+      return { ok: true, status: 200, json: async () => ({ id: "a1", seo_warnings: ["cover_missing"] }), text: async () => "{}" } as any;
+    }) as any;
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runCli(["render", "frame.html", "--cover", "a1", "--alt", "alt", "--if-match", "7"], {
+      renderFrame,
+      fetchFn: fetchFn as any,
+      readFile: () => new Uint8Array([1, 2, 3]),
+      stdout: (s) => out.push(s),
+      stderr: (s) => err.push(s),
+      env: { BLOG_API_KEY: "k" },
+    });
+    E(code).toBe(0);
+    const patchCall = calls.find((c) => c.init?.method === "PATCH");
+    const body = JSON.parse(patchCall.init.body);
+    E(body.cover_media_id).toBe("m1");
+    E(body.og_image_media_id).toBe("m1");
+    E(patchCall.init.headers["If-Match"]).toBe("7");
+    E(err.join("")).toContain("cover_missing");
+    const data = JSON.parse(out.join(""));
+    E(data.seo_warnings).toEqual(["cover_missing"]);
+  });
+
+  I("--cover preserves existing og_image_media_id", async () => {
+    const calls: any[] = [];
+    const fetchFn = (async (url: string, init?: any) => {
+      calls.push({ url, init });
+      if (url.includes("/media")) return { ok: true, status: 200, json: async () => ({ id: "m1", url: "http://media/u" }), text: async () => "{}" } as any;
+      if (!init?.method || init?.method === "GET") return { ok: true, status: 200, json: async () => ({ id: "a1", og_image_media_id: "existing" }), text: async () => "{}" } as any;
+      return { ok: true, status: 200, json: async () => ({ id: "a1", seo_warnings: [] }), text: async () => "{}" } as any;
+    }) as any;
+    const out: string[] = [];
+    const code = await runCli(["render", "frame.html", "--cover", "a1", "--alt", "alt"], {
+      renderFrame,
+      fetchFn: fetchFn as any,
+      readFile: () => new Uint8Array([1, 2, 3]),
+      stdout: (s) => out.push(s),
+      env: { BLOG_API_KEY: "k" },
+    });
+    E(code).toBe(0);
+    const patchCall = calls.find((c) => c.init?.method === "PATCH");
+    const body = JSON.parse(patchCall.init.body);
+    E(body.cover_media_id).toBe("m1");
+    E(body.og_image_media_id).toBeUndefined();
   });
 });
