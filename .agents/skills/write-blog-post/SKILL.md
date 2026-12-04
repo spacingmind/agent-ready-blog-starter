@@ -31,6 +31,7 @@ Use this skill when drafting a new article or revising an existing draft.
 - **Internal links.** Link to relevant pages on the same site, such as `/en/blog` or related articles.
 - **External links.** Link to primary sources when needed. Use appropriate `rel` values when authoring HTML (`noopener`, and `nofollow`/`sponsored`/`ugc` when required).
 - **Images.** Every image needs descriptive alt text. If uploading local images through the CLI, alt text is required.
+- **Cover image.** Every article should have a cover image (recommended 1200×630) with descriptive alt text. Generate one with `bun run blog cover <id>`, the `generate_cover` MCP tool, or `POST /api/v1/articles/{id}/cover`, or upload one with `cover:` frontmatter or `bun run blog media upload`.
 - **Concrete examples.** Prefer runnable commands and real code blocks.
 
 ## Draft with CLI or admin MCP
@@ -73,6 +74,7 @@ Create/update/publish responses include `seo_warnings`. Inspect and fix them bef
 - `image_missing_alt`: add descriptive alt text.
 - `h1_in_body`: change body `#` headings to `##` or lower.
 - `body_too_short`: expand with useful, verified content.
+- `cover_missing`: add a cover image by generating one (`bun run blog cover <id>`, `generate_cover` MCP tool, or `POST /api/v1/articles/{id}/cover`) or uploading one (`cover:` frontmatter or `bun run blog media upload`).
 
 You can also check via REST:
 

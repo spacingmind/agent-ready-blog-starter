@@ -45,4 +45,5 @@ audience, but keep the rules concrete.
 - Use fenced code blocks for commands, JSON, YAML, and code.
 - Use descriptive link text; avoid "click here".
 - Use alt text that describes what an image contributes to the article.
+- **Cover images:** use a clean abstract or technical visual, with no text embedded in the image, and write descriptive alt text.
 - Keep frontmatter complete: title, description, locale, slug, tags, and translation key as applicable.

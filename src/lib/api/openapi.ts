@@ -151,7 +151,11 @@ export function buildOpenApiSpec(siteUrl: string): OpenApiDocument {
       type: "object",
       required: ["code", "message"],
       properties: {
-        code: { type: "string" },
+        code: {
+          type: "string",
+          description:
+            "Warning code, such as title_too_short, title_too_long, description_missing, description_too_short, description_too_long, focus_keyword_missing_title, focus_keyword_missing_slug, focus_keyword_missing_first_paragraph, focus_keyword_missing_h2, no_internal_link, image_missing_alt, h1_in_body, body_too_short, or cover_missing.",
+        },
         field: { type: "string" },
         message: { type: "string" },
       },
@@ -161,6 +165,32 @@ export function buildOpenApiSpec(siteUrl: string): OpenApiDocument {
       required: ["article_id", "seo_warnings"],
       properties: {
         article_id: { type: "string" },
+        seo_warnings: { type: "array", items: { $ref: "#/components/schemas/SeoWarning" } },
+      },
+    },
+    GenerateCoverRequest: {
+      type: "object",
+      properties: {
+        prompt: {
+          type: "string",
+          maxLength: 1000,
+          description: "Optional prompt override for cover generation.",
+        },
+        alt: {
+          type: "string",
+          maxLength: 500,
+          description: "Alt text for the generated cover image. Defaults to 'Cover illustration for <title>'.",
+        },
+        version: { type: "integer" },
+      },
+    },
+    GenerateCoverResponse: {
+      type: "object",
+      required: ["article", "media", "deduplicated", "seo_warnings"],
+      properties: {
+        article: { $ref: "#/components/schemas/Article" },
+        media: { $ref: "#/components/schemas/Media" },
+        deduplicated: { type: "boolean" },
         seo_warnings: { type: "array", items: { $ref: "#/components/schemas/SeoWarning" } },
       },
     },
@@ -290,6 +320,7 @@ export function buildOpenApiSpec(siteUrl: string): OpenApiDocument {
                 "validation_failed",
                 "rate_limited",
                 "bad_request",
+                "ai_unavailable",
                 "internal_error",
               ],
             },
@@ -532,6 +563,31 @@ export function buildOpenApiSpec(siteUrl: string): OpenApiDocument {
           401: errResp("Unauthorized"),
           403: errResp("Insufficient scope"),
           404: errResp("Not found"),
+        },
+      },
+    },
+    "/api/v1/articles/{id}/cover": {
+      post: {
+        summary: "Generate and attach an AI cover image to an article (requires write scope)",
+        parameters: [{ $ref: "#/components/parameters/ArticleId" }, { $ref: "#/components/parameters/IfMatch" }],
+        requestBody: {
+          required: false,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/GenerateCoverRequest" } } },
+        },
+        responses: {
+          200: {
+            description: "Cover generated",
+            headers: etagHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/GenerateCoverResponse" } } },
+          },
+          400: errResp("Bad request"),
+          401: errResp("Unauthorized"),
+          403: errResp("Insufficient scope"),
+          404: errResp("Not found"),
+          409: errResp("Version conflict"),
+          422: errResp("Validation failed"),
+          429: errResp("Rate limited"),
+          503: errResp("AI unavailable"),
         },
       },
     },

@@ -12,6 +12,11 @@ describe("openapi", () => {
     expect(spec.components.securitySchemes.bearerAuth).toEqual({ type: "http", scheme: "bearer" });
     expect(spec.components.parameters.IfMatch).toBeDefined();
     expect(spec.components.headers.ETag).toBeDefined();
+    const errorCodes = (
+      (spec.components.schemas.ErrorResponse as { properties: { error: { properties: { code: { enum: string[] } } } } })
+        .properties.error.properties.code.enum
+    );
+    expect(errorCodes).toContain("ai_unavailable");
   });
 
   it("paths and actual HTTP status codes", () => {
@@ -25,6 +30,7 @@ describe("openapi", () => {
       "/api/v1/articles/{id}/publish",
       "/api/v1/articles/{id}/unpublish",
       "/api/v1/articles/{id}/seo",
+      "/api/v1/articles/{id}/cover",
       "/api/v1/tags",
       "/api/v1/media",
       "/api/v1/media/{id}",
@@ -46,6 +52,12 @@ describe("openapi", () => {
     // List articles documents query params & pagination envelope
     const listArticles = (spec.paths["/api/v1/articles"] as Record<string, { parameters: Array<{ name: string }> }>).get!;
     expect(listArticles.parameters.map((p) => p.name)).toEqual(["locale", "status", "tag", "q", "cursor", "limit"]);
+
+    // Cover generation endpoint
+    const cover = (spec.paths["/api/v1/articles/{id}/cover"] as Record<string, { responses: Record<string, unknown> }>).post!;
+    expect(cover.responses["200"]).toBeDefined();
+    expect(cover.responses["409"]).toBeDefined();
+    expect(cover.responses["503"]).toBeDefined();
   });
 
   it("Article schema matches serializeArticle keys exactly (no drift)", () => {

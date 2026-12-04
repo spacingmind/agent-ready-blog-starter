@@ -46,6 +46,7 @@ bun run blog get <article-id>
 bun run blog create ./draft.en.md
 bun run blog create ./draft.en.md --id <article-id>   # PUT/upsert by id
 bun run blog update <article-id> ./draft.en.md
+bun run blog cover <article-id> [--prompt "..."] [--alt "..."] [--if-match <version>]
 bun run blog publish <article-id>
 bun run blog publish <article-id> --at 2026-12-10T09:00:00.000Z
 bun run blog unpublish <article-id>
@@ -56,8 +57,8 @@ bun run blog delete <article-id> --hard
 Notes:
 
 - `create`/`update` read Markdown frontmatter + body. Local image paths in frontmatter/body can be uploaded and rewritten.
-- `update`, `publish`, `unpublish`, and `delete` accept `--if-match <etag-or-version>` for optimistic concurrency.
-- CLI prints JSON responses; create/update print `seo_warnings` to stderr when present.
+- `update`, `cover`, `publish`, `unpublish`, and `delete` accept `--if-match <etag-or-version>` for optimistic concurrency.
+- CLI prints JSON responses; create/update/cover print `seo_warnings` to stderr when present.
 
 ### Media
 
@@ -87,6 +88,7 @@ Common tools:
 - `publish_article`, `unpublish_article` - require `publish`.
 - `delete_article` - requires `delete`; `hard=true` performs hard delete.
 - `upload_media` - requires `write`; accepts `alt` and either `source_url` or `base64` (<= 2 MiB).
+- `generate_cover` - requires `write`; args `{ id, prompt?, alt?, version? }`. Generates and attaches an AI cover image, mirroring `POST /api/v1/articles/:id/cover`.
 
 Image placeholder flow: include `images` in `create_article`/`update_article` with `placeholder`, `source_url`, and `alt`. The server uploads media and replaces placeholders in the markdown body.
 
@@ -107,6 +109,7 @@ Image placeholder flow: include `images` in `create_article`/`update_article` wi
 - `POST /api/v1/articles/:id/unpublish` - unpublish to draft (`publish`).
 - `DELETE /api/v1/articles/:id?hard=true` - delete (`delete`).
 - `GET /api/v1/articles/:id/seo` - SEO lint/warnings.
+- `POST /api/v1/articles/:id/cover` - generate and attach an AI cover image (`write`). Optional `prompt`, `alt`, `version`/`If-Match`; returns article, media, `deduplicated`, and `seo_warnings`.
 
 ### Media
 

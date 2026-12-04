@@ -27,6 +27,10 @@ not style suggestions. When a rule conflicts with speed, follow the rule.
 
 - **Alt text is required on every image.** Every Markdown image must have meaningful alt text. Decorative
   images should be rare in technical articles; if used, explain why.
+- **Every article should have a cover image before publishing.** Recommended size is 1200×630, with descriptive
+  alt text. A missing cover image produces a non-blocking `cover_missing` warning. Generate one with
+  `bun run blog cover <id>`, the `generate_cover` MCP tool, or `POST /api/v1/articles/{id}/cover`, or upload
+  one with `cover:` frontmatter or `bun run blog media upload`.
 - **Single H1 rule.** The article title is the H1. The body starts at H2 (`##`). Do not add `#` headings
   inside the body.
 - **Use clear, stable slugs.** Slugs are lowercase ASCII kebab-case. Strip Vietnamese diacritics. Keep them
@@ -49,7 +53,7 @@ not style suggestions. When a rule conflicts with speed, follow the rule.
 
 - Facts, commands, paths, and API examples verified against the repo or primary sources.
 - English/Vietnamese content is natural and aligned by `translation_key`.
-- Title, slug, description, tags, and focus keyword are present and sensible.
+- Title, slug, description, tags, focus keyword, and cover image (with descriptive alt text) are present and sensible.
 - Body starts at H2; images have alt text; links are checked.
 - `seo_warnings` reviewed and fixed where possible.
 - Draft saved through API/MCP/CLI; preview URL shared for human review.

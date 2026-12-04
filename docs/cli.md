@@ -9,6 +9,7 @@ Run with `bun run blog <cmd>`. Configure via environment variables `BLOG_URL` an
 - `get <id>` — fetch one article.
 - `create <file.md>` — create from a Markdown file (with frontmatter). Optional `--id` for upsert via PUT.
 - `update <id> <file.md>` — PATCH an article. Optional `--if-match <etag>`.
+- `cover <id>` — generate and attach an AI cover image. Optional `--prompt "..."`, `--alt "..."`, `--if-match <version>`. Prints the JSON response (including `media.url` and `seo_warnings`) and prints `seo_warnings` to stderr when present.
 - `publish <id>` — publish. Optional `--at <iso>` to schedule, `--if-match`.
 - `unpublish <id>` — revert to draft. Optional `--if-match`.
 - `delete <id>` — soft delete. Add `--hard` for permanent. Optional `--if-match`.

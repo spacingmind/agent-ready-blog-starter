@@ -25,6 +25,11 @@ GC cron `0 3 * * *`, and a sample article in both `en` and `vi`. You will be pro
 If `SITE_URL` is left at the placeholder `https://example.com`, the Worker automatically falls back to the
 request origin; set `SITE_URL` to your canonical domain once a custom domain is attached.
 
+The Worker also declares a Workers AI `AI` binding for cover generation. No provisioned AI resource is needed
+for one-click deploy; cover generation is billed to the deployer's Workers AI account (free daily allowance
+10,000 Neurons/day). It uses model `@cf/black-forest-labs/flux-2-klein-4b` at `$0.000287` per 512×512 output
+tile (~3 tiles / ~$0.001 per `1200×624` cover), rendered with `object-fit: cover` and used directly for OG tags.
+
 ### Local development
 
 ```sh
