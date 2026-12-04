@@ -45,5 +45,5 @@ audience, but keep the rules concrete.
 - Use fenced code blocks for commands, JSON, YAML, and code.
 - Use descriptive link text; avoid "click here".
 - Use alt text that describes what an image contributes to the article.
-- **Cover images:** use a clean abstract or technical visual, with no text embedded in the image, and write descriptive alt text.
+- **Cover images and illustrations:** choose the medium that fits the job. Use an **HTML frame** (`make-illustration` + `bun run blog render`) for diagrams, flows, comparisons, architecture schematics, or any cover that needs exact text — keep it self-contained, readable, and on-brand with the site's design tokens. Use an **AI cover** (`bun run blog cover` / `generate_cover`) for decorative, abstract editorial visuals with no embedded text. In both cases write descriptive alt text; never embed text in an AI-generated image.
 - Keep frontmatter complete: title, description, locale, slug, tags, and translation key as applicable.

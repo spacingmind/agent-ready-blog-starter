@@ -31,7 +31,11 @@ Use this skill when drafting a new article or revising an existing draft.
 - **Internal links.** Link to relevant pages on the same site, such as `/en/blog` or related articles.
 - **External links.** Link to primary sources when needed. Use appropriate `rel` values when authoring HTML (`noopener`, and `nofollow`/`sponsored`/`ugc` when required).
 - **Images.** Every image needs descriptive alt text. If uploading local images through the CLI, alt text is required.
-- **Cover image.** Every article should have a cover image (recommended 1200×630) with descriptive alt text. Generate one with `bun run blog cover <id>`, the `generate_cover` MCP tool, or `POST /api/v1/articles/{id}/cover`, or upload one with `cover:` frontmatter or `bun run blog media upload`.
+- **Cover image.** Every article should have a cover image (recommended 1200×630) with descriptive alt text. Choose the right kind:
+  - **HTML frame** (`make-illustration` skill + `bun run blog render --cover <id> --alt "..."`): diagrams, flows, comparisons, or covers that need exact text. You control layout and wording precisely.
+  - **AI cover** (`bun run blog cover <id>`, `generate_cover` MCP tool, or `POST /api/v1/articles/{id}/cover`): decorative, abstract editorial covers with no embedded text.
+  - You can also upload a ready-made image with `cover:` frontmatter or `bun run blog media upload`.
+- **In-article illustrations.** For diagrams, flows, step lists, comparisons, or architecture schematics in the body, prefer an HTML frame rendered with `bun run blog render` (see the `make-illustration` skill). Use AI covers only for decorative visuals without text.
 - **Concrete examples.** Prefer runnable commands and real code blocks.
 
 ## Draft with CLI or admin MCP

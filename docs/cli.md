@@ -10,6 +10,7 @@ Run with `bun run blog <cmd>`. Configure via environment variables `BLOG_URL` an
 - `create <file.md>` — create from a Markdown file (with frontmatter). Optional `--id` for upsert via PUT.
 - `update <id> <file.md>` — PATCH an article. Optional `--if-match <etag>`.
 - `cover <id>` — generate and attach an AI cover image. Optional `--prompt "..."`, `--alt "..."`, `--if-match <version>`. Prints the JSON response (including `media.url` and `seo_warnings`) and prints `seo_warnings` to stderr when present.
+- `render <frame.html>` — render a self-contained HTML/CSS frame to a PNG with local headless Chrome/Chromium. Flags: `--size <WxH>`, `--out <file.png>`, `--upload`, `--cover <article-id>`, `--alt "..."`, `--if-match <version>`, `--chrome <path>`.
 - `publish <id>` — publish. Optional `--at <iso>` to schedule, `--if-match`.
 - `unpublish <id>` — revert to draft. Optional `--if-match`.
 - `delete <id>` — soft delete. Add `--hard` for permanent. Optional `--if-match`.
@@ -17,6 +18,36 @@ Run with `bun run blog <cmd>`. Configure via environment variables `BLOG_URL` an
 - `media upload <file|url> --alt "..."` — upload a file or fetch from URL.
 - `media delete <id>` — delete unreferenced media.
 - `keys list` / `keys create --name X --scopes a,b` / `keys revoke <id>`.
+
+## Render HTML-frame illustrations
+
+`render` turns a self-contained HTML/CSS frame into a PNG using a locally installed Chrome/Chromium in headless mode (no extra npm browser dependency; server-side rendering is out of scope).
+
+```sh
+bun run blog render <frame.html> [--size 1600x900] [--out file.png] [--upload] [--cover <article-id>] [--alt "..."] [--if-match <version>] [--chrome <path>]
+```
+
+Flags:
+
+- `--size <WxH>` — output size in pixels. Defaults to `1200x630` when `--cover` is passed, otherwise `1600x900`.
+- `--out <file.png>` — output path. Defaults to `<frame-stem>.png` (e.g. `cover.html` → `cover.png`).
+- `--upload` — upload the rendered PNG via `POST /api/v1/media`. Requires `--alt`.
+- `--cover <article-id>` — upload the rendered PNG and patch the article (`cover_media_id`, and `og_image_media_id` only if currently empty). Requires `--alt`.
+- `--alt "..."` — descriptive alt text (required with `--upload` or `--cover`).
+- `--if-match <version>` — optimistic concurrency when used with `--cover`. If omitted, the CLI sends the article `version` from `GET /api/v1/articles/:id` as `If-Match`, so a concurrent edit returns 409 instead of being overwritten. An explicit `--if-match` wins.
+- `--chrome <path>` — path to a Chrome/Chromium executable.
+
+Browser detection: the CLI looks for a local Chrome/Chromium at standard macOS/Linux paths, or uses `CHROME_PATH` / `--chrome`. If no browser is found it exits with a clear error. Rendering uses an isolated temporary `--user-data-dir`.
+
+Output (JSON):
+
+- Without `--upload` / `--cover`: `{ "out", "width", "height" }`.
+- With `--upload --alt "..."`: `{ "out", "width", "height", "media" }` (includes `media.url`).
+- With `--cover <article-id> --alt "..."`: `{ "out", "width", "height", "media", "article", "seo_warnings" }` and writes `seo_warnings` to stderr when present.
+
+CI note: live rendering is skipped when no browser is installed (the command requires a local Chrome/Chromium; CI environments without one should skip render tests/steps).
+
+See the `make-illustration` skill (`.agents/skills/make-illustration/SKILL.md`) for frame authoring rules (self-contained HTML, no external requests, readable text, descriptive alt).
 
 ## Markdown frontmatter
 
