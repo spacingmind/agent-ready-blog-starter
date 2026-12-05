@@ -11,7 +11,7 @@ UI: manage content through a REST Content API, an admin MCP server, or a CLI.
 - Astro SSR on Cloudflare Workers, with D1 for articles and R2 for media.
 - English and Vietnamese (`en`/`vi`) locales from day one.
 - No admin UI: content is managed through Content API v1, the public/admin MCP servers, or the CLI.
-- AI-generated decorative covers (Workers AI) and HTML-frame illustrations for diagrams/covers with exact text (`make-illustration` + `bun run blog render`).
+- Composite covers: an abstract Workers AI background with the exact title and logo laid over it by an HTML frame (`bun run blog cover <id>`), plus HTML-frame illustrations for diagrams with exact text (`make-illustration` + `bun run blog render`).
 - Full agent-readiness and classic SEO out of the box (robots, sitemap, markdown negotiation, llms.txt,
   JSON-LD, RSS/Atom, WebMCP, and more — see `docs/agent-readiness.md`).
 
@@ -29,8 +29,10 @@ request origin; set `SITE_URL` to your canonical domain once a custom domain is 
 The Worker also declares a Workers AI `AI` binding for cover generation. No provisioned AI resource is needed
 for one-click deploy; cover generation is billed to the deployer's Workers AI account (free daily allowance
 10,000 Neurons/day). It uses model `@cf/black-forest-labs/flux-2-klein-4b` at `$0.000287` per 512×512 output
-tile (~3 tiles / ~$0.001 per `1200×624` cover), rendered with `object-fit: cover` and used directly for OG tags.
-For diagrams, flows, or covers that need exact text, use an HTML-frame illustration instead (`make-illustration` skill + `bun run blog render`); it renders locally with headless Chrome/Chromium and does not use Workers AI.
+tile (~3 tiles / ~$0.001 per `1200×624` background). Workers AI only makes an abstract, text-free background;
+`bun run blog cover <id>` composes the final 1200×630 cover locally with headless Chrome/Chromium (exact title,
+first tag, site logo). For diagrams and flows, use an HTML-frame illustration (`make-illustration` skill +
+`bun run blog render`); it does not use Workers AI.
 
 ### Local development
 

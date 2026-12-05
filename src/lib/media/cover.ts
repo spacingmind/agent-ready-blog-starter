@@ -3,15 +3,62 @@ import type { Article, MediaRecord, SeoWarning } from "../content/types";
 import { getArticleById, patchArticle } from "../content/service";
 import { uploadMediaFromBytes } from "./service";
 import type { SiteConfig } from "../i18n";
-import type { SiteUserConfig } from "../../site.config";
+import type { SiteUserConfig, ThemePreset } from "../../site.config";
 
 export const COVER_AI_MODEL = "@cf/black-forest-labs/flux-2-klein-4b" as const;
 export const COVER_IMAGE_WIDTH = 1200;
 export const COVER_IMAGE_HEIGHT = 624;
 export const COVER_PROMPT_MAX_LENGTH = 1000;
 
-export const COVER_HOUSE_STYLE =
-  "Clean abstract/technical editorial illustration, crisp neutral background with the site accent color, no text, letters, words, or watermarks in the image, no third-party company logos, no human faces or portraits, wide editorial blog cover composition.";
+/**
+ * Fixed style for AI backgrounds. Covers are composed locally: an abstract, text-free background from
+ * Workers AI plus an HTML frame with the exact title and the site logo (see scripts/cover-frame.ts).
+ * The prompt never includes the article title, description, or tags, and avoids words such as
+ * "text" or "logo": small FLUX models do not follow negations and those words make them paint glyphs.
+ * The palette follows the theme presets in src/styles/themes/.
+ */
+const COVER_THEME_PALETTES: Record<ThemePreset, string> = {
+  editorial: "deep teal and soft sage accents on a light warm off-white base",
+  minimal: "soft neutral grays and a single charcoal accent on a clean white base",
+  tech: "muted indigo and slate blue accents on a light cool gray base",
+};
+
+export function coverHouseStyle(theme: ThemePreset = "editorial"): string {
+  const palette = COVER_THEME_PALETTES[theme] ?? COVER_THEME_PALETTES.editorial;
+  return `soft abstract gradient background, smooth flowing shapes, ${palette}, minimal and calm, wide open empty area on the left side, subtle film grain, high quality`;
+}
+
+export const COVER_HOUSE_STYLE = coverHouseStyle("editorial");
+
+export type CoverMode = "attach" | "background";
+
+const COVER_MOODS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\b(rust|performance|speed|fast|latency|benchmark)/i, "dynamic diagonal streaks of light"],
+  [/\b(ai|agent|agents|llm|model|mcp|claude|codex)/i, "gentle interconnected curves and soft nodes of light"],
+  [/\b(security|auth|privacy|sandbox)/i, "layered translucent solid planes"],
+  [/\b(git|worktree|workflow|devops|ci|release)/i, "parallel flowing ribbons"],
+  [/\b(design|ui|ux|frontend)/i, "rounded overlapping soft shapes"],
+];
+const DEFAULT_COVER_MOOD = "gentle layered waves";
+
+/** Picks a fixed mood phrase from the tags; raw tag text never reaches the prompt. */
+export function coverMood(tags: readonly string[] | undefined): string {
+  for (const tag of tags ?? []) {
+    for (const [pattern, mood] of COVER_MOODS) if (pattern.test(tag)) return mood;
+  }
+  return DEFAULT_COVER_MOOD;
+}
+
+export function parseCoverMode(value: unknown): CoverMode {
+  if (value === undefined || value === null || value === "attach") return "attach";
+  if (value === "background") return "background";
+  throw new ApiError(422, "validation_failed", "mode must be attach or background", { fields: { mode: "invalid" } });
+}
+
+/** The OG image follows a new cover when it is empty or was only a copy of the cover being replaced. */
+export function ogFollowsCover(article: { ogImageMediaId?: string | null; coverMediaId?: string | null }): boolean {
+  return !article.ogImageMediaId || article.ogImageMediaId === article.coverMediaId;
+}
 
 export interface CoverAiBinding {
   run(model: string, input: Record<string, unknown>): Promise<unknown>;
@@ -32,39 +79,29 @@ function validateTextField(value: unknown, field: string, maxLen: number): strin
 }
 
 export function buildCoverPrompt(
-  article: Pick<Article, "title" | "description" | "tags">,
-  opts?: { prompt?: string; accentColor?: string | null },
+  article: Pick<Article, "tags">,
+  opts?: { prompt?: string; theme?: ThemePreset },
 ): string {
-  // Reserve space for house style so guardrails are never clipped.
-  const reserved = COVER_HOUSE_STYLE.length + 2;
-  const budget = COVER_PROMPT_MAX_LENGTH - reserved;
+  const style = opts?.theme ? coverHouseStyle(opts.theme) : COVER_HOUSE_STYLE;
+  // Reserve space for the house style so it is never clipped.
+  const suffix = `, ${style}`;
+  const budget = COVER_PROMPT_MAX_LENGTH - suffix.length;
 
   if (opts?.prompt !== undefined) {
     const trimmed = validateTextField(opts.prompt, "prompt", COVER_PROMPT_MAX_LENGTH);
     const subject = trimmed.length > budget ? trimmed.slice(0, budget) : trimmed;
-    return `${subject}. ${COVER_HOUSE_STYLE}`;
+    return subject + suffix;
   }
 
-  const contextParts: string[] = [];
-  contextParts.push(`Title: ${article.title}`);
-  if (article.description && article.description.trim()) {
-    contextParts.push(`Description: ${article.description.trim()}`);
-  }
-  if (article.tags && article.tags.length > 0) {
-    contextParts.push(`Tags: ${article.tags.join(", ")}`);
-  }
-  if (opts?.accentColor) {
-    contextParts.push(`Accent color: ${opts.accentColor}`);
-  }
-  let context = contextParts.join(". ");
-  if (context.length > budget) {
-    context = context.slice(0, budget);
-  }
-  return `${context}. ${COVER_HOUSE_STYLE}`;
+  return coverMood(article.tags) + suffix;
 }
 
 export function defaultCoverAlt(title: string): string {
   return `Cover illustration for ${title}`.slice(0, 500);
+}
+
+export function defaultBackgroundAlt(title: string): string {
+  return `Abstract background for ${title}`.slice(0, 500);
 }
 
 function decodeBase64Image(value: string): Uint8Array {
@@ -122,7 +159,10 @@ export async function generateArticleCover(deps: {
   prompt?: unknown;
   alt?: unknown;
   expectedVersion?: number;
-}): Promise<{ article: Article; media: MediaRecord; deduplicated: boolean; seoWarnings: SeoWarning[] }> {
+  /** "attach" (default) sets the image as the cover; "background" only stores it for local composition. */
+  mode?: unknown;
+}): Promise<{ article: Article; media: MediaRecord; deduplicated: boolean; seoWarnings: SeoWarning[]; attached: boolean }> {
+  const mode = parseCoverMode(input.mode);
   // validate prompt
   let promptInput: string | undefined;
   if (input.prompt !== undefined && input.prompt !== null) {
@@ -146,12 +186,15 @@ export async function generateArticleCover(deps: {
     throw new ApiError(503, "ai_unavailable", "Workers AI binding (AI) is not configured");
   }
 
-  const accentColor = deps.userConfig?.accentColor ?? null;
   const prompt = buildCoverPrompt(article, {
     ...(promptInput !== undefined ? { prompt: promptInput } : {}),
-    accentColor,
+    ...(deps.userConfig?.theme ? { theme: deps.userConfig.theme } : {}),
   });
-  const alt = altInput !== undefined ? altInput : defaultCoverAlt(article.title);
+  const alt = altInput !== undefined
+    ? altInput
+    : mode === "background"
+      ? defaultBackgroundAlt(article.title)
+      : defaultCoverAlt(article.title);
 
   const form = new FormData();
   form.append("prompt", prompt);
@@ -183,6 +226,11 @@ export async function generateArticleCover(deps: {
   const media = upload.media;
   const deduplicated = upload.deduplicated;
 
+  if (mode === "background") {
+    // Not referenced by any article, so the daily media GC removes it after the TTL unless it is used.
+    return { article, media, deduplicated, seoWarnings: [], attached: false };
+  }
+
   const patchOpts: { locales: string[]; expectedVersion?: number; siteUrl?: string; now?: Date } = {
     locales: deps.site.locales,
     expectedVersion: input.expectedVersion ?? article.version,
@@ -192,9 +240,8 @@ export async function generateArticleCover(deps: {
 
   const { article: updated, seoWarnings } = await patchArticle(deps.db, article.id, {
     coverMediaId: media.id,
-    ...(article.ogImageMediaId ? {} : { ogImageMediaId: media.id }),
+    ...(ogFollowsCover(article) ? { ogImageMediaId: media.id } : {}),
   }, patchOpts);
 
-
-  return { article: updated, media, deduplicated, seoWarnings };
+  return { article: updated, media, deduplicated, seoWarnings, attached: true };
 }

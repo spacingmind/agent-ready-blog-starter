@@ -24,17 +24,21 @@ export const POST: APIRoute = async ({ request, params }) => {
     checkWriteRateLimit(key.id, rateLimitFromEnv(env.API_RATE_LIMIT_PER_MIN));
     const id = params.id;
     if (!id) throw new ApiError(400, "bad_request", "Missing article id");
-    const body = await parseOptionalJsonBody<{ prompt?: unknown; alt?: unknown; version?: unknown }>(request, 32_768);
+    const body = await parseOptionalJsonBody<{ prompt?: unknown; alt?: unknown; version?: unknown; mode?: unknown }>(request, 32_768);
     const expectedVersion = parseExpectedVersion(request, body.version);
     const site = getSiteConfig(env, new URL(request.url).origin);
     const userConfig = resolveSiteConfig(env);
-    const { article, media, deduplicated, seoWarnings } = await generateArticleCover(
+    const { article, media, deduplicated, seoWarnings, attached } = await generateArticleCover(
       { db: env.DB, bucket: env.MEDIA, ai: (env as { AI?: CoverAiBinding }).AI ?? null, site, userConfig },
-      { articleId: id, prompt: body.prompt, alt: body.alt, ...(expectedVersion !== undefined ? { expectedVersion } : {}) },
+      { articleId: id, prompt: body.prompt, alt: body.alt, mode: body.mode, ...(expectedVersion !== undefined ? { expectedVersion } : {}) },
     );
+    if (!attached) {
+      // Background mode leaves the article untouched: no hooks, no ETag.
+      return jsonResponse({ media: serializeMedia(media), deduplicated, attached: false });
+    }
     await onArticleMutated(env, site, { locale: article.locale, slug: article.slug, pingSearchEngines: false });
     return jsonResponse(
-      { article: serializeArticle(article, site.url), media: serializeMedia(media), deduplicated, seo_warnings: seoWarnings },
+      { article: serializeArticle(article, site.url), media: serializeMedia(media), deduplicated, seo_warnings: seoWarnings, attached: true },
       { status: 200, headers: { ETag: articleEtag(article.version) } },
     );
   } catch (err) {

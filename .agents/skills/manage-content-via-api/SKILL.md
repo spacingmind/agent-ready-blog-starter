@@ -46,7 +46,7 @@ bun run blog get <article-id>
 bun run blog create ./draft.en.md
 bun run blog create ./draft.en.md --id <article-id>   # PUT/upsert by id
 bun run blog update <article-id> ./draft.en.md
-bun run blog cover <article-id> [--prompt "..."] [--alt "..."] [--if-match <version>]
+bun run blog cover <article-id> [--no-ai] [--prompt "abstract background"] [--alt "..."] [--template frame.html] [--out file.png] [--dry-run] [--if-match <version>] [--chrome <path>]
 bun run blog publish <article-id>
 bun run blog publish <article-id> --at 2026-12-10T09:00:00.000Z
 bun run blog unpublish <article-id>
@@ -59,6 +59,7 @@ Notes:
 - `create`/`update` read Markdown frontmatter + body. Local image paths in frontmatter/body can be uploaded and rewritten.
 - `update`, `cover`, `publish`, `unpublish`, and `delete` accept `--if-match <etag-or-version>` for optimistic concurrency.
 - CLI prints JSON responses; create/update/cover print `seo_warnings` to stderr when present.
+- `cover` composes the cover locally: an abstract, text-free Workers AI background plus an HTML frame with the exact title, first tag, and site logo (or monogram mark), rendered to 1200×630 with headless Chrome. It uploads the PNG and sets `cover_media_id` with the fetched version as `If-Match`; `og_image_media_id` is set when it is empty or equal to the current cover (a custom OG image is kept). It prints `{ out, background, media, article, seo_warnings }`. `--no-ai` uses a gradient background (a 503 `ai_unavailable` falls back to it with a warning), `--dry-run` only renders, `--prompt` describes the abstract background only (never the title or text), `--template` fills your own frame. `--legacy-ai` attaches the raw AI image (decorative only).
 
 ### Render illustrations (HTML frames)
 
@@ -71,7 +72,7 @@ bun run blog render <frame.html> [--size 1600x900] [--out file.png] [--upload] [
 - `--size <WxH>`: output size. Defaults to `1200x630` when `--cover` is passed, otherwise `1600x900`.
 - `--out <file.png>`: output path. Defaults to `<frame-stem>.png`.
 - `--upload`: upload the rendered PNG to media (`POST /api/v1/media`). Requires `--alt`.
-- `--cover <article-id>`: upload the rendered PNG and patch the article (`cover_media_id`, and `og_image_media_id` only if currently empty). Requires `--alt`. Accepts `--if-match <version>` for optimistic concurrency. If `--if-match` is omitted, the CLI sends the fetched article `version` as `If-Match`. An explicit `--if-match` wins.
+- `--cover <article-id>`: upload the rendered PNG and patch the article (`cover_media_id`, and `og_image_media_id` when it is empty or equal to the current cover). Requires `--alt`. Accepts `--if-match <version>` for optimistic concurrency. If `--if-match` is omitted, the CLI sends the fetched article `version` as `If-Match`. An explicit `--if-match` wins.
 - `--alt "..."`: descriptive alt text (required with `--upload` or `--cover`).
 - `--chrome <path>`: Chrome/Chromium executable (or set `CHROME_PATH`).
 
@@ -105,7 +106,7 @@ Common tools:
 - `publish_article`, `unpublish_article` - require `publish`.
 - `delete_article` - requires `delete`; `hard=true` performs hard delete.
 - `upload_media` - requires `write`; accepts `alt` and either `source_url` or `base64` (<= 2 MiB).
-- `generate_cover` - requires `write`; args `{ id, prompt?, alt?, version? }`. Generates and attaches an AI cover image, mirroring `POST /api/v1/articles/:id/cover`.
+- `generate_cover` - requires `write`; args `{ id, prompt?, alt?, mode?, version? }`. Generates an abstract, text-free AI image, mirroring `POST /api/v1/articles/:id/cover`. `mode: "background"` only stores it and returns `{ media, deduplicated, attached: false }`; compose the final cover with `bun run blog cover <id>`. `mode: "attach"` (default) sets the raw image as the cover.
 
 Image placeholder flow: include `images` in `create_article`/`update_article` with `placeholder`, `source_url`, and `alt`. The server uploads media and replaces placeholders in the markdown body.
 
@@ -126,7 +127,7 @@ Image placeholder flow: include `images` in `create_article`/`update_article` wi
 - `POST /api/v1/articles/:id/unpublish` - unpublish to draft (`publish`).
 - `DELETE /api/v1/articles/:id?hard=true` - delete (`delete`).
 - `GET /api/v1/articles/:id/seo` - SEO lint/warnings.
-- `POST /api/v1/articles/:id/cover` - generate and attach an AI cover image (`write`). Optional `prompt`, `alt`, `version`/`If-Match`; returns article, media, `deduplicated`, and `seo_warnings`.
+- `POST /api/v1/articles/:id/cover` - generate an abstract, text-free AI image (`write`). Optional JSON body `{ prompt?, alt?, mode?, version? }`. `mode: "background"` returns `{ media, deduplicated, attached: false }` without changing the article. Default `mode: "attach"` sets the cover (optional `If-Match` or body `version`) and returns `{ article, media, deduplicated, seo_warnings, attached: true }` with `ETag`.
 
 ### Media
 

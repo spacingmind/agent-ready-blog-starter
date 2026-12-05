@@ -343,13 +343,15 @@ export function buildAdminMcpTools(deps: Deps): McpToolDef[] {
   if (hasScope(key, "write")) {
     tools.push({
       name: "generate_cover",
-      description: "Generate an AI cover image for an article.",
+      description:
+        "Generate an abstract, text-free AI image for an article. mode \"background\" (recommended) only stores it and returns the media, so you can compose the final cover locally with `bun run blog cover <id>` (exact title and logo over the background). mode \"attach\" (default) sets the raw AI image as the cover and OG image.",
       inputSchema: {
         type: "object",
         properties: {
           id: { type: "string" },
           prompt: { type: "string" },
           alt: { type: "string" },
+          mode: { type: "string", enum: ["attach", "background"] },
           version: { type: "integer" },
         },
         required: ["id"],
@@ -359,11 +361,12 @@ export function buildAdminMcpTools(deps: Deps): McpToolDef[] {
         const id = String(args.id ?? "");
         const uc = userConfig ?? resolveSiteConfig();
         const ev = num(args.version);
-        const { article, media, deduplicated, seoWarnings } = await generateArticleCover(
+        const { article, media, deduplicated, seoWarnings, attached } = await generateArticleCover(
           { db, bucket, site, ai: ai ?? null, userConfig: uc },
-          { articleId: id, prompt: args.prompt, alt: args.alt, ...(ev !== undefined ? { expectedVersion: ev } : {}) },
+          { articleId: id, prompt: args.prompt, alt: args.alt, mode: args.mode, ...(ev !== undefined ? { expectedVersion: ev } : {}) },
         );
-        return { article: serializeArticle(article, site.url), media: serializeMedia(media), deduplicated, seo_warnings: seoWarnings };
+        if (!attached) return { media: serializeMedia(media), deduplicated, attached: false };
+        return { article: serializeArticle(article, site.url), media: serializeMedia(media), deduplicated, seo_warnings: seoWarnings, attached: true };
       },
     });
   }

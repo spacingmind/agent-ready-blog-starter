@@ -58,6 +58,10 @@ describe("openapi", () => {
     expect(cover.responses["200"]).toBeDefined();
     expect(cover.responses["409"]).toBeDefined();
     expect(cover.responses["503"]).toBeDefined();
+    const schemas = spec.components.schemas as Record<string, any>;
+    expect(schemas.GenerateCoverRequest.properties.mode.enum).toEqual(["attach", "background"]);
+    expect(schemas.GenerateCoverResponse.required).toEqual(["media", "deduplicated", "attached"]);
+    expect(schemas.GenerateCoverResponse.properties.attached).toEqual({ type: "boolean" });
   });
 
   it("Article schema matches serializeArticle keys exactly (no drift)", () => {

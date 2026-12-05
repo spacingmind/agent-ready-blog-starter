@@ -2,11 +2,12 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getSiteConfig } from "../src/lib/i18n";
-import { createArticle } from "../src/lib/content/service";
-import { generateArticleCover, buildCoverPrompt, defaultCoverAlt, COVER_PROMPT_MAX_LENGTH, COVER_HOUSE_STYLE } from "../src/lib/media/cover";
+import { createArticle, getArticleById } from "../src/lib/content/service";
+import { generateArticleCover, buildCoverPrompt, coverMood, coverHouseStyle, defaultCoverAlt, ogFollowsCover, COVER_PROMPT_MAX_LENGTH, COVER_HOUSE_STYLE } from "../src/lib/media/cover";
 import type { CoverAiBinding } from "../src/lib/media/cover";
 
 const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7ZxioAAAAASUVORK5CYII=";
+const OTHER_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg==";
 
 function fakeAi(): CoverAiBinding & { run: any } {
   return {
@@ -131,10 +132,75 @@ describe("cover", () => {
   });
 
   it("buildCoverPrompt keeps house style even with long context", () => {
-    const article = { title: "T".repeat(500), description: "D".repeat(500), tags: ["tag".repeat(50)] };
-    const p = buildCoverPrompt(article, {});
+    const p = buildCoverPrompt({ tags: ["tag".repeat(50)] }, {});
     expect(p.endsWith(COVER_HOUSE_STYLE)).toBe(true);
     expect(p.length).toBeLessThanOrEqual(COVER_PROMPT_MAX_LENGTH);
+    const longCustom = buildCoverPrompt({ tags: [] }, { prompt: "x".repeat(COVER_PROMPT_MAX_LENGTH) });
+    expect(longCustom.endsWith(COVER_HOUSE_STYLE)).toBe(true);
+    expect(longCustom.length).toBeLessThanOrEqual(COVER_PROMPT_MAX_LENGTH);
+  });
+
+  it("default prompts never contain article text or words that make FLUX paint glyphs", () => {
+    const samples = [
+      { title: "Why teams rewrite their software in Rust now", description: "Memory safety, speed, tooling.", tags: ["rust", "performance"] },
+      { title: "Vì sao người ta viết lại phần mềm bằng Rust?", description: "An toàn bộ nhớ và hiệu năng.", tags: ["rust", "hiệu năng"] },
+      { title: "Running agents side by side", description: "Parallel agents in git worktrees.", tags: ["agents", "git"] },
+      { title: "Untitled", description: "", tags: [] },
+      { title: "Secure sandboxes", description: "Isolation for AI agents", tags: ["SecretProjectName"] },
+    ];
+    for (const sample of samples) {
+      for (const theme of [undefined, "editorial", "minimal", "tech"] as const) {
+        const prompt = buildCoverPrompt(sample, theme ? { theme } : {});
+        expect(prompt.endsWith(theme ? coverHouseStyle(theme) : COVER_HOUSE_STYLE)).toBe(true);
+        expect(prompt).not.toMatch(/\b(text|texts|letter|letters|word|words|logo|logos|typography|title|caption|watermark)\b/i);
+        expect(prompt).not.toContain(sample.title);
+        if (sample.description) expect(prompt).not.toContain(sample.description);
+        for (const tag of sample.tags) expect(prompt.toLowerCase()).not.toContain(tag.toLowerCase());
+      }
+    }
+    expect(coverMood(["Rust"])).toBe(coverMood(["performance"]));
+    expect(coverMood(["agents"])).not.toBe(coverMood([]));
+  });
+
+  it("background mode stores the image without changing the article", async () => {
+    const article = await makeArticle();
+    const res = await generateArticleCover(
+      { db: env.DB, bucket: env.MEDIA, ai: fakeAi(), site },
+      { articleId: article.id, mode: "background" },
+    );
+    expect(res.attached).toBe(false);
+    expect(res.media.alt).toBe(`Abstract background for ${article.title}`);
+    const after = await getArticleById(env.DB, article.id);
+    expect(after?.coverMediaId ?? null).toBeNull();
+    expect(after?.ogImageMediaId ?? null).toBeNull();
+    expect(after?.version).toBe(article.version);
+
+    await expect(
+      generateArticleCover({ db: env.DB, bucket: env.MEDIA, ai: fakeAi(), site }, { articleId: article.id, mode: "poster" }),
+    ).rejects.toMatchObject({ status: 422, code: "validation_failed" });
+  });
+
+  it("attach mode (default) reports attached: true", async () => {
+    const article = await makeArticle();
+    const res = await generateArticleCover({ db: env.DB, bucket: env.MEDIA, ai: fakeAi(), site }, { articleId: article.id });
+    expect(res.attached).toBe(true);
+  });
+
+  it("replaces an OG image that was a copy of the previous cover, keeps a custom one", async () => {
+    const article = await makeArticle();
+    const first = await generateArticleCover({ db: env.DB, bucket: env.MEDIA, ai: fakeAi(), site }, { articleId: article.id });
+    expect(first.article.ogImageMediaId).toBe(first.media.id);
+    const second = await generateArticleCover(
+      { db: env.DB, bucket: env.MEDIA, ai: { run: async () => ({ image: OTHER_PNG_B64 }) }, site },
+      { articleId: article.id },
+    );
+    expect(second.media.id).not.toBe(first.media.id);
+    expect(second.article.coverMediaId).toBe(second.media.id);
+    expect(second.article.ogImageMediaId).toBe(second.media.id);
+
+    expect(ogFollowsCover({ ogImageMediaId: null, coverMediaId: "a" })).toBe(true);
+    expect(ogFollowsCover({ ogImageMediaId: "a", coverMediaId: "a" })).toBe(true);
+    expect(ogFollowsCover({ ogImageMediaId: "custom", coverMediaId: "a" })).toBe(false);
   });
 
   it("defaultCoverAlt slices to 500", () => {

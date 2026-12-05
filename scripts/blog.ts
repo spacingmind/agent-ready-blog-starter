@@ -1,4 +1,9 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { resolveSiteConfig } from "../src/site.config";
+import { COVER_FRAME_HEIGHT, COVER_FRAME_WIDTH, buildCoverFrameHtml, dataUri, fillCoverTemplate, imageMime } from "./cover-frame";
+import type { CoverFrameInput } from "./cover-frame";
 import { DEFAULT_COVER_SIZE, DEFAULT_ILLUSTRATION_SIZE, defaultOutPath, parseFrameSize, renderHtmlFrame } from "./render-frame";
 
 export function parseMarkdownFile(raw: string): { meta: Record<string, unknown>; body: string } {
@@ -96,6 +101,42 @@ export async function rewriteLocalImages(opts: { baseDir: string; meta: Record<s
     body = body.replace(img.fullMatch, `![${img.alt}](${r.url}${img.title ? ` "${img.title}"` : ""})`);
   }
   return { meta, body, uploadedCount };
+}
+
+/** The OG image is replaced with a new cover when it is empty or was just a copy of the old cover. */
+export function ogFollowsCover(article: { og_image_media_id?: string | null; cover_media_id?: string | null } | null | undefined): boolean {
+  return !article?.og_image_media_id || article.og_image_media_id === article.cover_media_id;
+}
+
+/** Reads the site logo from site.config.ts (a /public path or an http(s) URL) as a data URI; null means "draw the monogram mark". */
+export async function loadCoverLogo(
+  logo: string | null,
+  deps: { readFile: (p: string) => Uint8Array; fetchFn: typeof fetch; warn: (message: string) => void },
+): Promise<string | null> {
+  if (!logo) return null;
+  try {
+    let bytes: Uint8Array;
+    if (/^https?:\/\//i.test(logo)) {
+      const res = await deps.fetchFn(logo, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      bytes = new Uint8Array(await res.arrayBuffer());
+    } else if (logo.startsWith("/")) {
+      bytes = deps.readFile(fileURLToPublicPath(logo));
+    } else {
+      throw new Error("logo must be a /public path or an http(s) URL");
+    }
+    const mime = imageMime(bytes);
+    if (mime === "application/octet-stream") throw new Error("unsupported image type");
+    return dataUri(bytes, mime);
+  } catch (error) {
+    deps.warn(`Could not load the site logo "${logo}" (${error instanceof Error ? error.message : String(error)}); using the monogram mark.\n`);
+    return null;
+  }
+}
+
+function fileURLToPublicPath(logo: string): string {
+  const publicDir = new URL("../public/", import.meta.url).pathname;
+  return join(publicDir, logo.replace(/^\/+/, ""));
 }
 
 export async function runCli(argv: string[], deps?: { fetchFn?: typeof fetch; env?: Record<string, string | undefined>; readFile?: (p: string) => Uint8Array; cwd?: string; stdout?: (s: string) => void; stderr?: (s: string) => void; renderFrame?: typeof renderHtmlFrame }): Promise<number> {
@@ -280,16 +321,119 @@ export async function runCli(argv: string[], deps?: { fetchFn?: typeof fetch; en
       const prompt = takeFlag("--prompt");
       const alt = takeFlag("--alt");
       const ifMatch = takeFlag("--if-match");
+      const templateFlag = takeFlag("--template");
+      const outFlag = takeFlag("--out");
+      const chrome = takeFlag("--chrome");
+      const takeBool = (name: string) => {
+        const present = args.includes(name);
+        for (let i = args.length - 1; i >= 0; i--) if (args[i] === name) args.splice(i, 1);
+        return present;
+      };
+      const legacyAi = takeBool("--legacy-ai");
+      const noAi = takeBool("--no-ai");
+      const dryRun = takeBool("--dry-run");
+      if (!id) throw new Error("Usage: blog cover <id> [--no-ai] [--prompt \"abstract background\"] [--alt \"...\"] [--template frame.html] [--out file.png] [--dry-run] [--if-match <version>] [--chrome <path>] [--legacy-ai]");
+      const coverPath = `/api/v1/articles/${id}/cover`;
+
+      if (legacyAi) {
+        const h: Record<string, string> = { ...headers, "Content-Type": "application/json" };
+        if (ifMatch) h["If-Match"] = ifMatch;
+        const payload: any = {};
+        if (prompt !== undefined) payload.prompt = prompt;
+        if (alt !== undefined) payload.alt = alt;
+        const res = await fetchFn(api(coverPath), { method: "POST", headers: h, body: JSON.stringify(payload) });
+        const data: any = await res.json();
+        if (data?.seo_warnings) stderr(JSON.stringify(data.seo_warnings) + "\n");
+        stdout(JSON.stringify(data, null, 2) + "\n");
+        return res.ok ? 0 : 1;
+      }
+
+      // 1. Fetch the article (title, tags, version, current cover and OG image).
+      const articleRes = await fetchFn(api(`/api/v1/articles/${id}`), { headers });
+      if (!articleRes.ok) {
+        stderr((await articleRes.text()) + "\n");
+        return 1;
+      }
+      const article: any = await articleRes.json();
+
+      // 2. Abstract, text-free AI background (stored, not attached). 503 falls back to the gradient.
+      let background: { media: any; dataUri: string } | null = null;
+      if (!noAi) {
+        const bgRes = await fetchFn(api(coverPath), {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "background", ...(prompt !== undefined ? { prompt } : {}) }),
+        });
+        if (bgRes.status === 503) {
+          stderr(`AI background unavailable, using the gradient fallback: HTTP 503 ${(await bgRes.text()).slice(0, 200)}\n`);
+        } else if (!bgRes.ok) {
+          stderr(`HTTP ${bgRes.status}: ${await bgRes.text()}\n`);
+          return 1;
+        } else {
+          const generated: any = await bgRes.json();
+          const imageRes = await fetchFn(new URL(generated.media.url, api("/")).href, { redirect: "manual", signal: AbortSignal.timeout(60_000) });
+          if (!imageRes.ok) throw new Error(`GET ${generated.media.url}: HTTP ${imageRes.status}`);
+          const bytes = new Uint8Array(await imageRes.arrayBuffer());
+          background = { media: generated.media, dataUri: dataUri(bytes, imageMime(bytes)) };
+        }
+      }
+
+      // 3. Fill the frame and render 1200x630 with headless Chrome.
+      const siteConfig = resolveSiteConfig(env);
+      let host = new URL(api("/")).host;
+      try { host = new URL(article.url).host; } catch { /* no canonical URL: use the API host */ }
+      const frameInput: CoverFrameInput = {
+        title: String(article.title ?? ""),
+        eyebrow: Array.isArray(article.tags) ? (article.tags[0] ?? null) : null,
+        siteName: siteConfig.name,
+        siteLabel: `${host}/${article.locale}/blog`,
+        locale: String(article.locale ?? "en"),
+        logoDataUri: await loadCoverLogo(siteConfig.logo, { readFile, fetchFn, warn: stderr }),
+        backgroundDataUri: background?.dataUri ?? null,
+        theme: siteConfig.theme,
+        accentColor: siteConfig.accentColor,
+        fontFamily: siteConfig.fonts.sans,
+      };
+      const html = templateFlag
+        ? fillCoverTemplate(new TextDecoder().decode(readFile(resolve(_cwd, templateFlag))), frameInput)
+        : buildCoverFrameHtml(frameInput);
+      const outPath = outFlag
+        ? resolve(_cwd, outFlag)
+        : join(tmpdir(), `blog-cover-${article.slug ?? id}-${article.locale ?? "en"}.png`);
+      const frameDir = mkdtempSync(join(tmpdir(), "blog-cover-frame-"));
+      let rendered: ReturnType<typeof renderHtmlFrame>;
+      try {
+        const framePath = join(frameDir, "cover.html");
+        writeFileSync(framePath, html);
+        rendered = renderFrame({ framePath, outPath, width: COVER_FRAME_WIDTH, height: COVER_FRAME_HEIGHT, ...(chrome ? { chromePath: chrome } : {}), env });
+      } finally {
+        rmSync(frameDir, { recursive: true, force: true });
+      }
+
+      if (dryRun) {
+        stdout(JSON.stringify({ out: rendered.outPath, background: background?.media ?? null, dry_run: true }, null, 2) + "\n");
+        return 0;
+      }
+
+      // 4. Upload the PNG and attach it with If-Match = the fetched version.
+      const form = new FormData();
+      form.append("file", new Blob([readFile(rendered.outPath) as BlobPart]), rendered.outPath.split("/").pop()!);
+      form.append("alt", alt?.trim() || `Cover image for "${article.title}"`);
+      const uploadRes = await fetchFn(api("/api/v1/media"), { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
+      if (!uploadRes.ok) {
+        stderr((await uploadRes.text()) + "\n");
+        return 1;
+      }
+      const media: any = await uploadRes.json();
+      const patchPayload: any = { cover_media_id: media.id, ...(ogFollowsCover(article) ? { og_image_media_id: media.id } : {}) };
       const h: Record<string, string> = { ...headers, "Content-Type": "application/json" };
       if (ifMatch) h["If-Match"] = ifMatch;
-      const payload: any = {};
-      if (prompt !== undefined) payload.prompt = prompt;
-      if (alt !== undefined) payload.alt = alt;
-      const res = await fetchFn(api(`/api/v1/articles/${id}/cover`), { method: "POST", headers: h, body: JSON.stringify(payload) });
-      const data: any = await res.json();
-      if (data?.seo_warnings) stderr(JSON.stringify(data.seo_warnings) + "\n");
-      stdout(JSON.stringify(data, null, 2) + "\n");
-      return res.ok ? 0 : 1;
+      else if (typeof article.version === "number") h["If-Match"] = String(article.version);
+      const patchRes = await fetchFn(api(`/api/v1/articles/${id}`), { method: "PATCH", headers: h, body: JSON.stringify(patchPayload) });
+      const patched: any = await patchRes.json();
+      if (patched?.seo_warnings) stderr(JSON.stringify(patched.seo_warnings) + "\n");
+      stdout(JSON.stringify({ out: rendered.outPath, background: background?.media ?? null, media, article: patched, seo_warnings: patched?.seo_warnings ?? [] }, null, 2) + "\n");
+      return patchRes.ok ? 0 : 1;
     }
     if (cmd === "render") {
       const framePath = args[1];
@@ -344,7 +488,7 @@ export async function runCli(argv: string[], deps?: { fetchFn?: typeof fetch; en
           return 1;
         }
         const existing: any = await getRes.json();
-        const patchPayload: any = { cover_media_id: media.id, ...(existing?.og_image_media_id ? {} : { og_image_media_id: media.id }) };
+        const patchPayload: any = { cover_media_id: media.id, ...(ogFollowsCover(existing) ? { og_image_media_id: media.id } : {}) };
         const h: Record<string, string> = { ...headers, "Content-Type": "application/json" };
         if (ifMatch) h["If-Match"] = ifMatch;
         else if (typeof existing?.version === "number") h["If-Match"] = String(existing.version);

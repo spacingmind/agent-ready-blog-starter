@@ -23,6 +23,8 @@ export default defineConfig({
         ],
         test: {
           name: "unit",
+          // Lets test/cover-frame.test.ts read the theme CSS (`?raw`) to check the cover frame tokens.
+          css: { include: [/src\/styles\/themes\/.*\.css/] },
           include: ["test/**/*.test.ts"],
           exclude: ["test/pages*.test.ts", "test/api*.test.ts", "test/agent*.test.ts", "test/layout*.test.ts"],
         },

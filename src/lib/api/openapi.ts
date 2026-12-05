@@ -174,23 +174,34 @@ export function buildOpenApiSpec(siteUrl: string): OpenApiDocument {
         prompt: {
           type: "string",
           maxLength: 1000,
-          description: "Optional prompt override for cover generation.",
+          description:
+            "Abstract background description. Never include the title or ask for text: the house style is appended and the default prompt is a fixed mood phrase chosen from the tags.",
         },
         alt: {
           type: "string",
           maxLength: 500,
-          description: "Alt text for the generated cover image. Defaults to 'Cover illustration for <title>'.",
+          description:
+            "Alt text for the generated image. Defaults to 'Cover illustration for <title>' (attach) or 'Abstract background for <title>' (background).",
+        },
+        mode: {
+          type: "string",
+          enum: ["attach", "background"],
+          default: "attach",
+          description:
+            "background: store a text-free AI background and return it without changing the article (compose the cover with `bun run blog cover`). attach: set the AI image as the cover.",
         },
         version: { type: "integer" },
       },
     },
     GenerateCoverResponse: {
       type: "object",
-      required: ["article", "media", "deduplicated", "seo_warnings"],
+      required: ["media", "deduplicated", "attached"],
+      description: "article and seo_warnings are present only when attached is true.",
       properties: {
         article: { $ref: "#/components/schemas/Article" },
         media: { $ref: "#/components/schemas/Media" },
         deduplicated: { type: "boolean" },
+        attached: { type: "boolean" },
         seo_warnings: { type: "array", items: { $ref: "#/components/schemas/SeoWarning" } },
       },
     },
@@ -568,7 +579,7 @@ export function buildOpenApiSpec(siteUrl: string): OpenApiDocument {
     },
     "/api/v1/articles/{id}/cover": {
       post: {
-        summary: "Generate and attach an AI cover image to an article (requires write scope)",
+        summary: "Generate an abstract AI cover background, optionally attaching it as the cover (requires write scope)",
         parameters: [{ $ref: "#/components/parameters/ArticleId" }, { $ref: "#/components/parameters/IfMatch" }],
         requestBody: {
           required: false,
