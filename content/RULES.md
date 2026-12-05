@@ -28,10 +28,11 @@ not style suggestions. When a rule conflicts with speed, follow the rule.
 - **Alt text is required on every image.** Every Markdown image must have meaningful alt text. Decorative
   images should be rare in technical articles; if used, explain why.
 - **Every article should have a cover image before publishing.** Recommended size is 1200×630, with descriptive
-  alt text. A missing cover image produces a non-blocking `cover_missing` warning. Generate one with
-  `bun run blog cover <id>`, the `generate_cover` MCP tool, or `POST /api/v1/articles/{id}/cover`, render an
-  HTML frame with `bun run blog render --cover <id> --alt "..."`, or upload one with `cover:` frontmatter or
-  `bun run blog media upload`.
+  alt text. A missing cover image produces a non-blocking `cover_missing` warning. Make one with
+  `bun run blog cover <id>`: an abstract, text-free AI background with the exact title and the site logo laid
+  over it as an HTML frame. Or render your own HTML frame with `bun run blog render --cover <id> --alt "..."`,
+  or upload one with `cover:` frontmatter or `bun run blog media upload`. Never put AI-generated text or
+  logos in an image: the AI model only makes backgrounds, and the prompt never contains the title.
 - **HTML-frame illustrations must be self-contained and safe.** When using an HTML frame (for a diagram, flow,
   comparison, or a cover that needs exact text), the file must contain no external network requests (no CDN
   stylesheets, web fonts, remote images, or external scripts — inline CSS/SVG and system/local fonts only).

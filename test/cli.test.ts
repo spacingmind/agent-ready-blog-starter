@@ -113,11 +113,11 @@ describe("runCli", () => {
     expect(code2).toBe(0);
     expect(code3).toBe(0);
   });
-  it("cover", async () => {
+  it("cover --legacy-ai sends the one-shot POST", async () => {
     const fetchFn = makeFetch([{ data: { media: { url: "http://x/cover.png" }, article: { id: "a1" }, seo_warnings: [{ code: "cover_missing" }] } }]);
     const out: string[] = [];
     const err: string[] = [];
-    const code = await runCli(["cover", "a1", "--prompt", "p", "--alt", "alt", "--if-match", "3"], { fetchFn, env: { BLOG_API_KEY: "k" }, stdout: (s) => out.push(s), stderr: (s) => err.push(s) });
+    const code = await runCli(["cover", "a1", "--legacy-ai", "--prompt", "p", "--alt", "alt", "--if-match", "3"], { fetchFn, env: { BLOG_API_KEY: "k" }, stdout: (s) => out.push(s), stderr: (s) => err.push(s) });
     expect(code).toBe(0);
     const data = JSON.parse(out.join(""));
     expect(data.media.url).toBe("http://x/cover.png");

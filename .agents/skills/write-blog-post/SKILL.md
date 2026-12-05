@@ -32,10 +32,10 @@ Use this skill when drafting a new article or revising an existing draft.
 - **External links.** Link to primary sources when needed. Use appropriate `rel` values when authoring HTML (`noopener`, and `nofollow`/`sponsored`/`ugc` when required).
 - **Images.** Every image needs descriptive alt text. If uploading local images through the CLI, alt text is required.
 - **Cover image.** Every article should have a cover image (recommended 1200×630) with descriptive alt text. Choose the right kind:
-  - **HTML frame** (`make-illustration` skill + `bun run blog render --cover <id> --alt "..."`): diagrams, flows, comparisons, or covers that need exact text. You control layout and wording precisely.
-  - **AI cover** (`bun run blog cover <id>`, `generate_cover` MCP tool, or `POST /api/v1/articles/{id}/cover`): decorative, abstract editorial covers with no embedded text.
+  - **Standard cover** (`bun run blog cover <id>`): an abstract, text-free AI background with the exact title and site logo in an HTML frame. `--no-ai` uses a gradient, `--dry-run` previews the PNG without uploading. The AI model only makes the background and its prompt never contains the title, so never ask it for text or logos.
+  - **HTML frame** (`make-illustration` skill + `bun run blog render --cover <id> --alt "..."`): diagrams, flows, comparisons, or covers with custom layout and exact text.
   - You can also upload a ready-made image with `cover:` frontmatter or `bun run blog media upload`.
-- **In-article illustrations.** For diagrams, flows, step lists, comparisons, or architecture schematics in the body, prefer an HTML frame rendered with `bun run blog render` (see the `make-illustration` skill). Use AI covers only for decorative visuals without text.
+- **In-article illustrations.** For diagrams, flows, step lists, comparisons, or architecture schematics in the body, prefer an HTML frame rendered with `bun run blog render` (see the `make-illustration` skill). Never use AI-generated images for text or labels.
 - **Concrete examples.** Prefer runnable commands and real code blocks.
 
 ## Draft with CLI or admin MCP
@@ -78,7 +78,7 @@ Create/update/publish responses include `seo_warnings`. Inspect and fix them bef
 - `image_missing_alt`: add descriptive alt text.
 - `h1_in_body`: change body `#` headings to `##` or lower.
 - `body_too_short`: expand with useful, verified content.
-- `cover_missing`: add a cover image by generating one (`bun run blog cover <id>`, `generate_cover` MCP tool, or `POST /api/v1/articles/{id}/cover`) or uploading one (`cover:` frontmatter or `bun run blog media upload`).
+- `cover_missing`: add a cover image by composing one (`bun run blog cover <id>`) or uploading one (`cover:` frontmatter or `bun run blog media upload`).
 
 You can also check via REST:
 

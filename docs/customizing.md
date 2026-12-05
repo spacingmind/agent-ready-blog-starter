@@ -7,7 +7,7 @@ component CSS; most changes are data-driven.
 
 Edit `src/site.config.ts` to change identity and features:
 
-- `name`, `logo`, `description` — site identity.
+- `name`, `logo`, `description` — site identity. `logo` (a `/public` path or an http(s) URL) and `name` also appear on generated covers (`bun run blog cover`); without a logo the cover draws a monogram mark.
 - `nav` — array of `{ label, href }` navigation entries.
 - `social` — array of `{ label, href }` social links.
 - `defaultAuthor` — `{ name, bio, url?, sameAs }`. `sameAs` is a list of profile URLs used for

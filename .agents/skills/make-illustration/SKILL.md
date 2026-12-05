@@ -1,18 +1,18 @@
 ---
 name: make-illustration
-description: Build a blog illustration as a self-contained HTML/CSS frame and render it to a PNG with `bun run blog render`. Use for diagrams, flows, comparisons, architecture schematics, and covers that need exact text. For decorative covers with no embedded text, use the AI cover flow instead.
+description: Build a blog illustration as a self-contained HTML/CSS frame and render it to a PNG with `bun run blog render`. Use for diagrams, flows, comparisons, architecture schematics, and covers that need exact text. For a standard article cover, `bun run blog cover <id>` already composes one (AI background + title frame).
 ---
 
 # Make an illustration (HTML frame)
 
 Use this skill when an article needs a diagram, flow, comparison, architecture schematic, or a cover that must contain exact text. The illustration is a single self-contained HTML/CSS "frame" (like one storyboard frame of HeyGen HyperFrames) rendered locally to a PNG with headless Chrome/Chromium.
 
-## When to use an HTML frame vs. an AI cover
+## When to use an HTML frame vs. the standard cover
 
 - **HTML frame** (`make-illustration` + `bun run blog render`): diagrams, flows, step lists, comparisons, architecture schematics, and covers that need exact text. You control layout and wording precisely.
-- **Workers AI cover** (`bun run blog cover <id>` / `generate_cover` MCP / `POST /api/v1/articles/{id}/cover`): decorative, abstract editorial covers with no embedded text. Fast, but not for diagrams or exact labels.
+- **Standard cover** (`bun run blog cover <id>`): composes a 1200×630 cover from an abstract, text-free Workers AI background and a built-in HTML frame (exact title, first tag, site logo or monogram mark, theme colors). Use `--template your-frame.html` with `{{title}}`, `{{eyebrow}}`, `{{site}}`, `{{locale}}`, `{{logo}}`, `{{background}}` placeholders to reuse this skill's frames for covers (`{{logo}}` and `{{background}}` are data URIs; the others are HTML-escaped). Never ask the AI model for text or logos: it paints garbled glyphs.
 
-If the image must communicate structure or specific words, use an HTML frame. If it is a decorative hero with no text, use an AI cover.
+If the image must communicate structure or specific words, use an HTML frame. For a normal article cover, use `bun run blog cover <id>`.
 
 ## Standard sizes
 
@@ -131,7 +131,7 @@ Render and upload to the blog's media store (requires `--alt`; prints JSON with 
 bun run blog --url "$SITE_URL" --key "$BLOG_API_KEY" render ./cover.html --size 1200x630 --upload --alt "Diagram showing the draft-to-publish flow"
 ```
 
-Render, upload, and attach as an article cover (also patches `og_image_media_id` only if currently empty; requires `--alt`):
+Render, upload, and attach as an article cover (also patches `og_image_media_id` when it is empty or equal to the current cover; requires `--alt`):
 
 ```sh
 bun run blog --url "$SITE_URL" --key "$BLOG_API_KEY" render ./cover.html --cover <article-id> --alt "Diagram showing the draft-to-publish flow"

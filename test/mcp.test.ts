@@ -168,6 +168,28 @@ describe("mcp generate_cover", () => {
     const json = await res.json() as any;
     const data = JSON.parse(json.result.content[0].text);
     expect(data.media.url).toBeTruthy();
+    expect(data.attached).toBe(true);
+  });
+
+  it("mode background returns only the media and leaves the article unchanged", async () => {
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+    await env.DB.exec("DELETE FROM article_media; DELETE FROM slug_history; DELETE FROM article_tags; DELETE FROM articles; DELETE FROM media;");
+    const site = getSiteConfig(env);
+    const key = { id: "w3", name: "write3", scopes: ["read_drafts", "write"], isBootstrap: true } as any;
+    const { createArticle, getArticleById } = await import("../src/lib/content/service");
+    const { article } = await createArticle(env.DB, { locale: "en", title: "Cover Post3", bodyMarkdown: "word ".repeat(120) }, { locales: site.locales, siteUrl: site.url });
+    const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7ZxioAAAAASUVORK5CYII=";
+    const tools = buildAdminMcpTools({ db: env.DB, bucket: env.MEDIA, site, key, ai: { run: async () => ({ image: PNG_B64 }) } });
+    const gen = tools.find((t: any) => t.name === "generate_cover") as any;
+    expect(gen.inputSchema.properties.mode.enum).toEqual(["attach", "background"]);
+    const res = await rpc(tools, "tools/call", { name: "generate_cover", arguments: { id: article.id, mode: "background" } });
+    const data = JSON.parse(((await res.json()) as any).result.content[0].text);
+    expect(data.attached).toBe(false);
+    expect(data.article).toBeUndefined();
+    expect(data.media.url).toBeTruthy();
+    const after = await getArticleById(env.DB, article.id);
+    expect(after?.coverMediaId ?? null).toBeNull();
+    expect(after?.version).toBe(article.version);
   });
 
   it("returns ai_unavailable when ai absent", async () => {

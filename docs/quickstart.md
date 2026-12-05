@@ -16,7 +16,7 @@ shown only at deploy time and is your initial way in.
 The Worker also declares a Workers AI `AI` binding for cover generation. No provisioned AI resource is needed
 for one-click deploy; cover generation is billed to the deployer's Workers AI account (free daily allowance
 10,000 Neurons/day). It uses model `@cf/black-forest-labs/flux-2-klein-4b` at `$0.000287` per 512×512 output
-tile (~3 tiles / ~$0.001 per `1200×624` cover), rendered with `object-fit: cover` and used directly for OG tags.
+tile (~3 tiles / ~$0.001 per `1200×624` background). It only makes an abstract, text-free background; `bun run blog cover <id>` lays the exact title and logo over it locally and uploads a 1200×630 PNG.
 
 ## Setting SITE_URL and a custom domain
 
